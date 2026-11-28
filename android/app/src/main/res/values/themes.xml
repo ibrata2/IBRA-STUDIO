@@ -7,7 +7,9 @@
     </style>
 
     <!-- The editor: DayNight, so the page sees the phone's light or dark setting. -->
-    <style name="Theme.Studio" parent="android:Theme.DeviceDefault.DayNight.NoActionBar">
+    <style name="Theme.Studio" parent="android:Theme.DeviceDefault.DayNight">
+        <item name="android:windowActionBar">false</item>
+        <item name="android:windowNoTitle">true</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
         <item name="android:windowBackground">@android:color/black</item>
