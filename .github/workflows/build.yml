@@ -1,0 +1,303 @@
+name: Build IBRA STUDIO (Windows, Android, iPhone)
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      DOTNET_CLI_TELEMETRY_OPTOUT: 1
+      DOTNET_NOLOGO: 1
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Build the editor page
+        working-directory: studio
+        run: |
+          npm ci
+          npm run build
+
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Publish the app
+        working-directory: windows
+        run: |
+          $out = "build/publish/app-x64"
+          foreach ($p in "Adawat.App", "Adawat.Cli") {
+            dotnet publish "src/$p/$p.csproj" -f net10.0-windows10.0.22621.0 -c Release -r win-x64 --self-contained -p:DebugType=none -p:Version=1.0.${{ github.run_number }} -o $out
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          }
+          if (!(Test-Path "$out/IBRAStudio.exe")) { throw "IBRAStudio.exe was not built" }
+          if (!(Test-Path "$out/studio/index.html")) { throw "the editor page is missing from the app" }
+
+      - name: Bundle ffmpeg
+        working-directory: windows
+        run: |
+          $tools = "build/publish/app-x64/tools"
+          New-Item -ItemType Directory -Force $tools, dl | Out-Null
+          try {
+            Invoke-WebRequest "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-gpl.zip" -OutFile dl/ffmpeg.zip
+            Expand-Archive dl/ffmpeg.zip dl/ffmpeg
+            Get-ChildItem dl/ffmpeg -Recurse -Include ffmpeg.exe, ffprobe.exe | Copy-Item -Destination $tools
+            Get-ChildItem dl/ffmpeg -Recurse -Filter LICENSE.txt | Select-Object -First 1 | Copy-Item -Destination "$tools/ffmpeg-LICENSE.txt"
+            if (!(Test-Path "$tools/ffmpeg.exe")) { throw "ffmpeg.exe missing after unzip" }
+          } catch { Write-Host "::error::ffmpeg: $_"; exit 1 }
+
+      - name: Bundle whisper.cpp
+        working-directory: windows
+        run: |
+          $tools = "build/publish/app-x64/tools"
+          try {
+            # The newest release that ships Windows binaries (some releases have none).
+            $releases = @()
+            try { $releases = Invoke-RestMethod "https://api.github.com/repos/ggml-org/whisper.cpp/releases?per_page=30" } catch { Write-Host "release list unavailable: $_" }
+            $asset = $null
+            foreach ($rel in $releases) {
+              $asset = $rel.assets | Where-Object { $_.name -eq "whisper-bin-x64.zip" } | Select-Object -First 1
+              if ($asset) { Write-Host "Using whisper.cpp $($rel.tag_name)"; break }
+            }
+            $urls = @()
+            if ($asset) { $urls += $asset.browser_download_url }
+            # Known releases with Windows binaries, in case the API answer is empty or rate-limited.
+            $urls += "https://github.com/ggml-org/whisper.cpp/releases/download/v1.8.2/whisper-bin-x64.zip",
+                     "https://github.com/ggml-org/whisper.cpp/releases/download/v1.7.6/whisper-bin-x64.zip",
+                     "https://github.com/ggml-org/whisper.cpp/releases/download/v1.7.5/whisper-bin-x64.zip"
+            $ok = $false
+            foreach ($u in $urls) {
+              try { Invoke-WebRequest $u -OutFile dl/whisper.zip; Write-Host "whisper from $u"; $ok = $true; break } catch { Write-Host "skip $u" }
+            }
+            if (!$ok) { throw "could not download whisper-bin-x64.zip" }
+            Expand-Archive dl/whisper.zip dl/whisper
+            $cli = Get-ChildItem dl/whisper -Recurse -Filter whisper-cli.exe | Select-Object -First 1
+            if (!$cli) { throw "whisper-cli.exe not in zip: " + ((Get-ChildItem dl/whisper -Recurse -Filter *.exe | ForEach-Object Name) -join ", ") }
+            Copy-Item $cli.FullName $tools
+            Get-ChildItem $cli.DirectoryName -Filter *.dll | Copy-Item -Destination $tools
+          } catch { Write-Host "::error::whisper: $_"; exit 1 }
+
+      - name: Bundle yt-dlp
+        working-directory: windows
+        run: |
+          try { Invoke-WebRequest "https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp.exe" -OutFile build/publish/app-x64/tools/yt-dlp.exe }
+          catch { Write-Host "::error::yt-dlp: $_"; exit 1 }
+
+      - name: Bundle Real-ESRGAN
+        working-directory: windows
+        run: |
+          $tools = "build/publish/app-x64/tools"
+          try {
+            Invoke-WebRequest "https://github.com/xinntao/Real-ESRGAN/releases/download/v0.2.5.0/realesrgan-ncnn-vulkan-20220424-windows.zip" -OutFile dl/esrgan.zip
+            Expand-Archive dl/esrgan.zip dl/esrgan
+            $exe = Get-ChildItem dl/esrgan -Recurse -Filter realesrgan-ncnn-vulkan.exe | Select-Object -First 1
+            if (!$exe) { throw "exe not in zip" }
+            New-Item -ItemType Directory -Force "$tools/realesrgan/models" | Out-Null
+            Copy-Item $exe.FullName "$tools/realesrgan"
+            Get-ChildItem $exe.DirectoryName -Filter *.dll | Copy-Item -Destination "$tools/realesrgan"
+            Get-ChildItem $exe.DirectoryName -Recurse -Filter "realesrgan-x4plus.*" | Where-Object { $_.Name -notlike "*anime*" } | Copy-Item -Destination "$tools/realesrgan/models"
+            if (!(Get-ChildItem "$tools/realesrgan/models")) { throw "x4plus model files not found" }
+            Get-ChildItem $tools -Recurse | Select-Object FullName, Length | Format-Table -AutoSize
+          } catch { Write-Host "::error::realesrgan: $_"; exit 1 }
+
+      - name: Smoke test the bundled tools
+        continue-on-error: true
+        working-directory: windows/build/publish/app-x64
+        run: |
+          ./tools/ffmpeg.exe -hide_banner -version | Select-Object -First 1
+          ./tools/ffmpeg.exe -hide_banner -filters | Select-String -Pattern " subtitles | drawtext | xfade "
+          ./tools/whisper-cli.exe --help 2>&1 | Select-Object -First 3
+          ./tools/yt-dlp.exe --version
+          ./ibmc-cli.exe doctor
+
+      - name: Make sure Inno Setup has Arabic
+        run: |
+          $inno = "${env:ProgramFiles(x86)}\Inno Setup 6"
+          if (!(Test-Path "$inno\ISCC.exe")) { choco install innosetup -y --no-progress; }
+          if (!(Test-Path "$inno\Languages\Arabic.isl")) {
+            Invoke-WebRequest "https://raw.githubusercontent.com/jrsoftware/issrc/main/Files/Languages/Unofficial/Arabic.isl" -OutFile "$inno\Languages\Arabic.isl"
+          }
+
+      - name: Build the installer
+        working-directory: windows/installer
+        run: |
+          $version = "1.0.${{ github.run_number }}"
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /Q /DArch=x64 /DAppVersion=$version "/DSource=..\build\publish\app-x64" Adawat.iss
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Get-FileHash ..\build\installer\IBRA-STUDIO-Setup-x64.exe -Algorithm SHA256 | Format-List
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: IBRA-STUDIO-Setup-x64
+          path: windows/build/installer/IBRA-STUDIO-Setup-x64.exe
+
+  android:
+    runs-on: ubuntu-latest
+    env:
+      KEYSTORE: ${{ secrets.STUDIO_KEYSTORE }}
+      STORE_PASSWORD: ${{ secrets.STUDIO_STORE_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Build the editor page
+        working-directory: studio
+        run: |
+          npm ci
+          npm run build
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Install the SDK, NDK and CMake the app needs
+        working-directory: android
+        run: |
+          ndk=$(sed -n 's/.*ndkVersion = "\(.*\)".*/\1/p' app/build.gradle.kts)
+          sdk=$(sed -n 's/.*compileSdk = \([0-9]*\).*/\1/p' app/build.gradle.kts)
+          cmake=$(sed -n 's/.*version = "\(4[^"]*\)".*/\1/p' app/build.gradle.kts | head -1)
+          # The runner already has the Android SDK; add what this app pins.
+          sm="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          echo "sdk=$sdk ndk=$ndk cmake=$cmake home=$ANDROID_HOME"
+          yes | "$sm" --licenses > /dev/null || true
+          [ -x "$sm" ] || sm=$(ls -d "$ANDROID_HOME"/cmdline-tools/*/bin/sdkmanager | tail -1)
+          # Newer SDK lists name platforms "android-37.0".
+          "$sm" "platforms;android-$sdk" > /dev/null 2>&1 || "$sm" "platforms;android-$sdk.0" > /dev/null 2>&1 || true
+          for package in "ndk;$ndk" "cmake;$cmake"; do
+            if ! "$sm" "$package" > "$RUNNER_TEMP/sdk.log" 2>&1; then
+              echo "::error::Could not install $package: $(tail -3 "$RUNNER_TEMP/sdk.log" | tr '\n' ' ')"
+              echo "::error::Available: $("$sm" --list 2>/dev/null | grep -oE '(ndk;[0-9.]+|cmake;[0-9.]+)' | sort -u | tail -25 | tr '\n' ' ')"
+              exit 1
+            fi
+          done
+
+      - name: Fetch the native libraries
+        working-directory: android
+        run: bash tools/fetch-native.sh
+
+      - name: Signing key
+        run: |
+          if [ -n "$KEYSTORE" ]; then
+            echo "$KEYSTORE" | base64 -d > "$RUNNER_TEMP/ibmc.jks"
+            pass="$STORE_PASSWORD"
+          else
+            echo "::warning::No STUDIO_KEYSTORE secret: signing with a temporary key (updates will need uninstalling the old version first)."
+            pass=temporary
+            keytool -genkeypair -keystore "$RUNNER_TEMP/ibmc.jks" -alias ibmc -keyalg RSA -keysize 2048 -validity 10000 \
+              -storepass $pass -keypass $pass -dname "CN=IBMC, C=IQ" > /dev/null
+          fi
+          echo "IBMC_STORE_FILE=$RUNNER_TEMP/ibmc.jks" >> $GITHUB_ENV
+          echo "IBMC_STORE_PASSWORD=$pass" >> $GITHUB_ENV
+          echo "IBMC_KEY_PASSWORD=$pass" >> $GITHUB_ENV
+          echo "IBMC_KEY_ALIAS=ibmc" >> $GITHUB_ENV
+
+      - name: Build the APK
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon assembleRelease -Pibmc.versionCode=${{ github.run_number }} -Pibmc.versionName=1.0.${{ github.run_number }}
+          apk=$(find app/build/outputs/apk/release -name '*.apk' | head -1)
+          cp "$apk" IBRA-STUDIO-Android.apk
+          ls -la IBRA-STUDIO-Android.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: IBRA-STUDIO-Android
+          path: android/IBRA-STUDIO-Android.apk
+
+  ios:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Build the editor page
+        working-directory: studio
+        run: |
+          npm ci
+          npm run build
+
+      # The voice separation model (UVR MDX-Net, ONNX) becomes a Core ML model that ships inside the app.
+      - uses: actions/cache@v4
+        id: voicemodel
+        with:
+          path: ios/IBMC/Resources/VocalModel.mlpackage
+          key: vocalmodel-voc-ft-fp32-v1
+
+      - uses: actions/setup-python@v5
+        if: steps.voicemodel.outputs.cache-hit != 'true'
+        with:
+          python-version: "3.12"
+
+      - name: Convert the voice model to Core ML
+        if: steps.voicemodel.outputs.cache-hit != 'true'
+        run: |
+          pip install -q torch onnx onnx2torch coremltools
+          curl -sfL -o voc.onnx https://github.com/TRvlvr/model_repo/releases/download/all_public_uvr_models/UVR-MDX-NET-Voc_FT.onnx
+          mkdir -p ios/IBMC/Resources
+          python - <<'PY'
+          import torch, onnx, onnx2torch, coremltools as ct
+          model = onnx2torch.convert(onnx.load("voc.onnx")).eval()
+          with torch.no_grad():
+              traced = torch.jit.trace(model, torch.zeros(1, 4, 3072, 256), check_trace=False)
+          ml = ct.convert(traced, inputs=[ct.TensorType(name="input", shape=(1, 4, 3072, 256))], outputs=[ct.TensorType(name="output")],
+                          convert_to="mlprogram", compute_precision=ct.precision.FLOAT32, minimum_deployment_target=ct.target.iOS17)
+          ml.save("ios/IBMC/Resources/VocalModel.mlpackage")
+          PY
+          du -sh ios/IBMC/Resources/VocalModel.mlpackage
+
+      - name: Generate the Xcode project
+        working-directory: ios
+        run: |
+          brew install xcodegen
+          sed -i '' "s/MARKETING_VERSION: \"2.0.0\"/MARKETING_VERSION: \"1.0.${{ github.run_number }}\"/; s/CURRENT_PROJECT_VERSION: \"1\"/CURRENT_PROJECT_VERSION: \"${{ github.run_number }}\"/" project.yml
+          xcodegen generate
+
+      - name: Build without signing
+        working-directory: ios
+        run: |
+          xcodebuild -project IBMC.xcodeproj -scheme IBMC -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' \
+            -derivedDataPath build CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build | tail -60
+          test -d build/Build/Products/Release-iphoneos/IBMC.app
+
+      - name: Package the IPA
+        working-directory: ios
+        run: |
+          mkdir -p Payload
+          cp -R build/Build/Products/Release-iphoneos/IBMC.app Payload/
+          zip -qry IBRA-STUDIO-iOS-unsigned.ipa Payload
+          ls -la IBRA-STUDIO-iOS-unsigned.ipa
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: IBRA-STUDIO-iOS
+          path: ios/IBRA-STUDIO-iOS-unsigned.ipa
+
+  release:
+    needs: [build, android, ios]
+    if: always() && needs.build.result == 'success'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: out
+          merge-multiple: true
+
+      - name: Publish a release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.${{ github.run_number }}
+          name: IBRA STUDIO 1.0.${{ github.run_number }}
+          make_latest: true
+          files: out/*
+          body: |
+            IBRA STUDIO — محرر فيديو مجاني بدون علامة مائية، ويه أدوات IBMC كلها بنفس التطبيق.
+            **ويندوز:** IBRA-STUDIO-Setup-x64.exe · **أندرويد:** IBRA-STUDIO-Android.apk · **آيفون (بدون توقيع):** IBRA-STUDIO-iOS-unsigned.ipa

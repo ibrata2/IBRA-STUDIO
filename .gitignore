@@ -1,0 +1,18 @@
+.build/
+build/
+.DS_Store
+.iwork-test/
+build-ffmpeg.log
+
+# Windows build output
+bin/
+obj/
+*.log
+
+# Linux build output
+linux/build/
+ios/IBMC/Resources/VocalModel.mlpackage/
+
+# Editor
+node_modules/
+studio/test/out/
