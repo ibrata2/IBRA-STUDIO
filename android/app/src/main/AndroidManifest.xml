@@ -21,6 +21,7 @@
         <!-- The video editor: the app opens here. -->
         <activity
             android:name=".StudioActivity"
+            android:theme="@style/Theme.Studio"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|uiMode|density"
             android:exported="true"
             android:hardwareAccelerated="true"

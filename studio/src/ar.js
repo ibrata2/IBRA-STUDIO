@@ -1,6 +1,6 @@
 // IBRA STUDIO — Arabic strings.
 export const AR = {
-  'About': 'حول', 'Version': 'الإصدار', 'Language': 'اللغة', 'Theme': 'المظهر', 'Home': 'الرئيسية',
+  'About': 'حول', 'theme.system': 'حسب النظام', 'theme.light': 'فاتح', 'theme.dark': 'غامق', 'Version': 'الإصدار', 'Language': 'اللغة', 'Theme': 'المظهر', 'Home': 'الرئيسية',
   'A free video editor with no watermark, no account and no internet needed. Your files stay on your device.': 'محرر فيديو مجاني بدون علامة مائية وبدون حساب وبدون إنترنت. ملفاتك تبقى على جهازك.',
   'New project': 'مشروع جديد', 'Choose the frame size to start': 'اختر مقاس الفيديو حتى تبدأ', 'Projects': 'المشاريع', 'Project': 'مشروع',
   'IBMC tools': 'أدوات IBMC', 'Convert, compress, speech to text, background removal and every other tool': 'تحويل، ضغط، الكلام إلى نص، إزالة الخلفية وباقي الأدوات',

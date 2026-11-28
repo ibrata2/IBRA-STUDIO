@@ -13,7 +13,6 @@
   <ItemGroup>
     <ProjectReference Include="..\Adawat.Core\Adawat.Core.csproj" />
     <PackageReference Include="H.NotifyIcon.Wpf" Version="2.4.1" />
-    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.2903.40" />
   </ItemGroup>
   <ItemGroup>
     <!-- The video editor: one web page built from /studio, shown by StudioWindow. -->

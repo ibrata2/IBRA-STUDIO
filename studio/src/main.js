@@ -27,12 +27,17 @@ function dialog(title, body, buttons = []) {
 }
 const confirmBox = (title, text, yes, fn) => dialog(title, el('p', {}, t(text)), [['Cancel', (c) => c()], [yes, (c) => { c(); fn(); }, 'danger']]);
 
+const darkQuery = matchMedia('(prefers-color-scheme: dark)');
 function applyLook() {
+  const dark = S.theme === 'dark' || (S.theme === 'system' && darkQuery.matches);
   document.documentElement.lang = S.lang; document.documentElement.dir = S.lang === 'ar' ? 'rtl' : 'ltr';
-  document.documentElement.dataset.theme = S.theme; document.title = 'IBRA STUDIO';
+  document.documentElement.dataset.theme = dark ? 'glass' : 'light'; document.title = 'IBRA STUDIO';
+  for (const b of document.querySelectorAll('.theme-btn')) { b.textContent = THEME_ICON[S.theme]; b.title = t('Theme') + ': ' + t('theme.' + S.theme); }
 }
-function setLang(l) { S.lang = l; localStorage.setItem('ibra.lang', l); applyLook(); S.project ? openEditor() : home(); }
-function cycleTheme() { S.theme = { glass: 'dark', dark: 'light', light: 'glass' }[S.theme] || 'glass'; localStorage.setItem('ibra.theme', S.theme); applyLook(); }
+darkQuery.addEventListener?.('change', () => { if (S.theme === 'system') applyLook(); });
+function setLang(l) { S.lang = l; try { localStorage.setItem('ibra.lang', l); } catch {} applyLook(); S.project ? openEditor() : home(); }
+const THEME_ICON = { system: '◐', light: '☀', dark: '☾' };
+function cycleTheme() { S.theme = { system: 'light', light: 'dark', dark: 'system' }[S.theme] || 'system'; try { localStorage.setItem('ibra.theme', S.theme); } catch {} applyLook(); toast(t('Theme') + ': ' + t('theme.' + S.theme)); }
 
 function about() {
   dialog('About', el('div', { class: 'about' },
@@ -45,7 +50,7 @@ function about() {
 }
 const topButtons = () => [
   el('button', { class: 'icon', title: t('Language'), onclick: () => setLang(S.lang === 'ar' ? 'en' : 'ar') }, S.lang === 'ar' ? 'EN' : 'ع'),
-  el('button', { class: 'icon', title: t('Theme'), onclick: cycleTheme }, '◑'),
+  el('button', { class: 'icon theme-btn', title: t('Theme') + ': ' + t('theme.' + S.theme), onclick: cycleTheme }, THEME_ICON[S.theme]),
   el('button', { class: 'icon', title: t('About'), onclick: about }, 'ⓘ')];
 
 // ---------- home ----------

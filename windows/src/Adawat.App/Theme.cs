@@ -17,6 +17,8 @@ public static class Theme
         ("glass-red-black", "Glass · red and black", "زجاجي أحمر وأسود"),
         ("glass-clear", "Glass · clear", "زجاجي شفاف"),
         ("system", "Match Windows", "متناسب مع ستايل الحاسبة"),
+        ("light", "Light", "فاتح"),
+        ("dark", "Dark", "غامق"),
     ];
 
     public static readonly string Style = Normalize(Core.Settings.Current.Style);
@@ -24,18 +26,19 @@ public static class Theme
     public static string Normalize(string? id) => id switch
     {
         _ when Styles.Any(s => s.Id == id) => id!,
-        "light" or "dark" => "system",
-        _ => "glass-red-white",
+        _ => "system",
     };
 
     /// <summary>Acrylic needs Windows 11 22H2 or later; on older Windows the glass styles keep their colours over solid surfaces.</summary>
     public static readonly bool CanBlur = Environment.OSVersion.Version.Build >= 22621;
-    public static readonly bool IsGlass = Style != "system";
+    public static readonly bool IsGlass = Style.StartsWith("glass");
     public static readonly bool UsesBackdrop = IsGlass && CanBlur;
     public static readonly bool IsDark = Style switch
     {
         "glass-red-black" => true,
         "glass-red-white" or "glass-white" => false,
+        "dark" => true,
+        "light" => false,
         _ => ReadDark(),
     };
 
@@ -43,7 +46,7 @@ public static class Theme
     public static readonly Color BrandBlue = Color.FromRgb(0x1E, 0x7B, 0xFF);
     public static readonly Color AccentColor = Style switch
     {
-        "system" => ReadAccent(),
+        "system" or "light" or "dark" => ReadAccent(),
         "glass-white" => Color.FromRgb(0x3A, 0x3A, 0x42),
         _ => BrandRed,
     };

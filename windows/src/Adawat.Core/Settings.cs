@@ -38,7 +38,7 @@ public sealed class Settings
 
     // IBRA additions
     /// <summary>glass-red-white (default), glass-white, glass-red-black, glass-clear or system.</summary>
-    public string Style { get; set; } = "glass-red-white";
+    public string Style { get; set; } = "system";
     /// <summary>The folder results go to when OutputLocation is Custom.</summary>
     public string CustomOutputFolder { get; set; } = "";
     /// <summary>Conversions start as soon as they are added (from the main window, a tool window or the right-click menu).

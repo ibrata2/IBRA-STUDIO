@@ -32,6 +32,9 @@ import org.json.JSONObject
 import java.io.OutputStream
 import java.util.concurrent.ConcurrentHashMap
 
+/** A file the editor is handing over in pieces. */
+private class Save(val uri: Uri, val stream: OutputStream, val name: String)
+
 /**
  * IBRA STUDIO's first screen: the video editor. The editor is one web page (assets/index.html, built from /studio) shown in a
  * WebView under a private https address, so it gets secure-context features (video encoding) and keeps its projects in the
@@ -144,8 +147,6 @@ class StudioActivity : ComponentActivity() {
 
     /** Messages from the page. Called on the web view's own thread, so file writing does not block the screen. */
     private inner class Bridge {
-        private class Save(val uri: Uri, val stream: OutputStream, val name: String)
-
         private val saves = ConcurrentHashMap<String, Save>()
 
         @JavascriptInterface
