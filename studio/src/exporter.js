@@ -182,3 +182,17 @@ export function toSrt(p) {
   const clips = p.tracks.filter((t) => t.kind === 'text').flatMap((t) => t.clips).filter((c) => c.type === 'text').sort((a, b) => a.start - b.start);
   return clips.map((c, i) => `${i + 1}\n${f(c.start)} --> ${f(c.start + c.dur)}\n${c.text}\n`).join('\n');
 }
+
+/** The whole mix as a WAV file (16-bit stereo, 48 kHz). */
+export async function exportAudio() {
+  const p = S.project, dur = projectDur(p);
+  if (dur <= 0) throw new Error('The timeline is empty');
+  const buf = await mixAudio(p, dur);
+  if (!buf) throw new Error('There is no sound on the timeline');
+  const n = buf.length, ch = 2, L = buf.getChannelData(0), R = buf.numberOfChannels > 1 ? buf.getChannelData(1) : L;
+  const out = new DataView(new ArrayBuffer(44 + n * ch * 2)), str = (o, s) => { for (let i = 0; i < s.length; i++) out.setUint8(o + i, s.charCodeAt(i)); };
+  str(0, 'RIFF'); out.setUint32(4, 36 + n * ch * 2, true); str(8, 'WAVE'); str(12, 'fmt '); out.setUint32(16, 16, true); out.setUint16(20, 1, true); out.setUint16(22, ch, true);
+  out.setUint32(24, 48000, true); out.setUint32(28, 48000 * ch * 2, true); out.setUint16(32, ch * 2, true); out.setUint16(34, 16, true); str(36, 'data'); out.setUint32(40, n * ch * 2, true);
+  for (let i = 0, o = 44; i < n; i++, o += 4) { out.setInt16(o, clamp(L[i], -1, 1) * 0x7fff, true); out.setInt16(o + 2, clamp(R[i], -1, 1) * 0x7fff, true); }
+  return new Blob([out.buffer], { type: 'audio/wav' });
+}

@@ -1,14 +1,16 @@
 // IBRA STUDIO — the timeline: tracks, clips, ruler, playhead, dragging and trimming.
-import { S, el, $, clamp, t, on, emit, commit, findClip, projectDur, fmtTime, trackKindOf } from './store.js';
+import { S, el, clamp, t, on, emit, commit, projectDur, fmtTime, trackKindOf } from './store.js';
 import { seek, pause, refresh } from './engine.js';
 import { moveClipTo, addMediaClip } from './ops.js';
+import { ic } from './icons.js';
 
-const HEAD = 76, MIN = 0.1;
-let root, scroller, rows, ruler, head, dragging = false;
-const ICON = { video: '🎞', text: 'T', audio: '♪', fx: '✦' };
+const MIN = 0.1;
+let HEAD = 118, root, scroller, rows, ruler, head, dragging = false;
+const KIND_ICON = { video: 'film', text: 'text', audio: 'music', fx: 'fx' };
 
 export function mountTimeline(node) {
   root = node; root.dir = 'ltr';
+  HEAD = matchMedia('(max-width: 860px)').matches ? 64 : 118;
   ruler = el('canvas', { class: 'tl-ruler' });
   rows = el('div', { class: 'tl-rows' });
   head = el('div', { class: 'tl-playhead' }, el('i'));
@@ -19,10 +21,10 @@ export function mountTimeline(node) {
   scroller.addEventListener('scroll', () => { if (S.project) drawRuler(parseFloat(rows.style.width) || 0); });
   scroller.addEventListener('wheel', (e) => {
     if (e.ctrlKey || e.metaKey) { e.preventDefault(); zoomBy(e.deltaY < 0 ? 1.2 : 1 / 1.2, e.clientX); }
+    else if (!e.shiftKey && Math.abs(e.deltaY) > Math.abs(e.deltaX) && scroller.scrollHeight <= scroller.clientHeight + 2) { e.preventDefault(); scroller.scrollLeft += e.deltaY; }
   }, { passive: false });
-  rows.addEventListener('pointerdown', (e) => { if (e.target === rows || e.target.classList.contains('tl-lane')) { S.sel = null; emit('select'); scrub(e); } });
-  // Dropping media from the library onto the timeline.
-  scroller.addEventListener('dragover', (e) => e.preventDefault());
+  rows.addEventListener('pointerdown', (e) => { if (e.target === rows || e.target.classList.contains('tl-lane')) { if (S.sel) { S.sel = null; emit('select'); } scrub(e); } });
+  scroller.addEventListener('dragover', (e) => { e.preventDefault(); });
   scroller.addEventListener('drop', (e) => {
     e.preventDefault(); const id = e.dataTransfer.getData('text/ibra-media'), m = S.media.get(id);
     if (m) addMediaClip(m, Math.max(0, xToTime(e.clientX)));
@@ -39,6 +41,7 @@ export function zoomBy(k, anchorX) {
   const ax = anchorX != null ? anchorX - scroller.getBoundingClientRect().left : scroller.clientWidth / 2;
   scroller.scrollLeft = before * S.pps + HEAD - ax; emit('zoomed');
 }
+export function zoomTo(pps) { S.pps = clamp(pps, 4, 600); draw(); const x = HEAD + S.time * S.pps; scroller.scrollLeft = x - scroller.clientWidth / 2; emit('zoomed'); }
 export function zoomFit() {
   const d = Math.max(projectDur(), 5); S.pps = clamp((scroller.clientWidth - HEAD - 40) / d, 4, 600); draw(); scroller.scrollLeft = 0; emit('zoomed');
 }
@@ -63,35 +66,49 @@ function snapTime(v, skip, usePlayhead = true) {
   return best;
 }
 
+function rulerLabel(s, step, fps) {
+  const m = Math.floor(s / 60), sec = Math.floor(s % 60), f = Math.round((s % 1) * fps);
+  const base = `${String(m).padStart(2, '0')}:${String(sec).padStart(2, '0')}`;
+  return step < 1 && f ? `${f}f` : base;
+}
 function drawRuler(width) {
-  const dpr = devicePixelRatio || 1, h = 26;
+  const dpr = devicePixelRatio || 1, h = 24;
   ruler.width = Math.round(width * dpr); ruler.height = h * dpr; ruler.style.width = width + 'px'; ruler.style.height = h + 'px';
   const g = ruler.getContext('2d'); g.scale(dpr, dpr);
-  const css = getComputedStyle(root); g.fillStyle = css.getPropertyValue('--muted') || '#888'; g.strokeStyle = g.fillStyle;
-  g.font = '10px system-ui, sans-serif'; g.globalAlpha = 0.9;
-  const steps = [0.1, 0.25, 0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300, 600], step = steps.find((s) => s * S.pps >= 70) || 600;
-  const x0 = scroller.scrollLeft - HEAD, first = Math.max(0, Math.floor(x0 / S.pps / step) * step);
-  for (let s = first; (s * S.pps) < x0 + scroller.clientWidth + 100 && s * S.pps < width; s += step) {
-    const x = HEAD + s * S.pps;
-    g.fillRect(x, 16, 1, 10);
-    const label = s >= 60 ? `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}` : (step < 1 ? s.toFixed(2).replace(/0$/, '') : s + 's');
-    g.fillText(label, x + 4, 12);
-    for (let i = 1; i < 5; i++) g.fillRect(x + (step * S.pps * i) / 5, 21, 1, 5);
+  const css = getComputedStyle(root), muted = css.getPropertyValue('--muted').trim() || '#888', dim = css.getPropertyValue('--dim').trim() || '#666';
+  g.font = '10px "Segoe UI", system-ui, sans-serif';
+  const fps = S.project.fps, steps = [10 / fps, 0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300, 600], step = steps.find((s) => s * S.pps >= 96) || 600;
+  const x0 = scroller.scrollLeft - HEAD, first = Math.max(0, Math.floor(x0 / S.pps / step) * step), dots = step * S.pps >= 160 ? 10 : 5;
+  for (let s = first; s * S.pps < x0 + scroller.clientWidth + 100 && s * S.pps < width; s += step) {
+    const x = Math.round(HEAD + s * S.pps) + 0.5;
+    g.fillStyle = muted; g.fillRect(x - 0.5, 9, 1, 9);
+    g.fillText(rulerLabel(s, step, fps), x + 4, 16);
+    g.fillStyle = dim; for (let i = 1; i < dots; i++) g.fillRect(Math.round(x + (step * S.pps * i) / dots), 16, 1, 2);
   }
 }
 
-function clipNode(c, tr) {
+function clipNode(c, tr, isMain) {
   const m = S.media.get(c.mid), kind = c.type;
-  const label = kind === 'text' || kind === 'sticker' ? c.text.split('\n')[0] : kind === 'fx' ? t('fx.' + c.fx) : (c.name || m?.name || '');
+  const label = kind === 'text' || kind === 'sticker' ? String(c.text).split('\n')[0] : kind === 'fx' ? t('fx.' + c.fx) : (c.name || m?.name || '');
   const n = el('div', { class: `clip k-${kind}${c.id === S.sel ? ' sel' : ''}${m?.missing ? ' missing' : ''}`, style: { left: c.start * S.pps + 'px', width: Math.max(4, c.dur * S.pps) + 'px' } });
   n.dataset.id = c.id;
-  if (m && kind !== 'audio' && m.thumb) { n.style.backgroundImage = `linear-gradient(rgba(0,0,0,.18),rgba(0,0,0,.18)),url(${m.thumb})`; n.style.backgroundSize = 'auto 100%'; }
-  if (m?.peaks && (kind === 'audio' || kind === 'video')) {
+  const badges = [c.speed && c.speed !== 1 ? `${+c.speed.toFixed(2)}x` : '', c.freeze ? '❄' : '', c.muted ? '🔇' : ''].filter(Boolean);
+  const cap = el('div', { class: 'cap' },
+    kind === 'text' ? ic('text', 12) : kind === 'sticker' ? ic('sticker', 12) : kind === 'fx' ? ic('fx', 12) : kind === 'audio' ? ic('music', 12) : null,
+    el('span', { class: 'u' }, label), (kind === 'video' || kind === 'audio' || kind === 'image') && isMain ? el('span', { class: 'd' }, fmtTime(c.dur, S.project.fps)) : null,
+    ...badges.map((b) => el('span', { class: 'badge' }, b)));
+  n.append(cap);
+  if (kind === 'video' || kind === 'image') {
+    const strip = el('div', { class: 'strip' });
+    if (m?.thumb) { const hgt = isMain ? 51 : 13; strip.style.backgroundImage = `url(${m.thumb})`; strip.style.backgroundSize = `auto ${hgt}px`; }
+    n.append(strip);
+  }
+  if (m?.peaks && (kind === 'audio' || (kind === 'video' && isMain))) {
     const sp = c.speed || 1, full = (m.dur / sp) * S.pps;
     n.append(el('div', { class: 'wave', style: { backgroundImage: `url(${m.peaks})`, backgroundSize: `${full}px 100%`, backgroundPosition: `${-(c.off / sp) * S.pps}px 0` } }));
   }
-  const badges = [c.speed && c.speed !== 1 ? `${+c.speed.toFixed(2)}x` : '', c.tr && c.tr !== 'none' ? '⇄' : '', c.kf?.length ? '◆' : '', c.muted ? '🔇' : ''].filter(Boolean).join(' ');
-  n.append(el('span', { class: 'clip-label' }, label), badges && el('span', { class: 'clip-badge' }, badges), el('i', { class: 'h hl' }), el('i', { class: 'h hr' }));
+  if (c.tr && c.tr !== 'none') n.append(el('span', { class: 'tr-mark', title: t('an.' + c.tr) }, ic('tr', 12, 2)));
+  n.append(el('i', { class: 'h hl' }), el('i', { class: 'h hr' }));
   for (const k of c.kf || []) n.append(el('b', { class: 'kf', style: { left: k.t * S.pps + 'px' } }));
   n.addEventListener('pointerdown', (e) => startDrag(e, c, tr, n));
   n.addEventListener('dblclick', () => seek(c.start));
@@ -101,16 +118,20 @@ function clipNode(c, tr) {
 function draw() {
   const p = S.project; if (!p || !root || dragging) return;
   const width = Math.max(scroller.clientWidth, HEAD + (projectDur() + 30) * S.pps);
+  const main = p.tracks.filter((x) => x.kind === 'video').pop();
   rows.style.width = width + 'px';
   rows.replaceChildren(...p.tracks.map((tr) => {
-    const btn = (key, icon, title) => el('button', { class: 'tbtn' + (tr[key] ? ' on' : ''), title: t(title), onclick: (e) => { e.stopPropagation(); tr[key] = !tr[key]; commit(); refresh(); } }, icon);
-    const headCell = el('div', { class: 'tl-head' }, el('span', { class: 'tk' }, ICON[tr.kind]),
-      btn('lock', '🔒', 'Lock'), tr.kind !== 'audio' ? btn('hide', '👁', 'Hide') : null, (tr.kind === 'video' || tr.kind === 'audio') ? btn('mute', '🔊', 'Mute') : null);
-    const lane = el('div', { class: 'tl-lane' }, tr.clips.map((c) => clipNode(c, tr)));
-    const row = el('div', { class: `tl-row r-${tr.kind}${tr.lock ? ' locked' : ''}${tr.hide ? ' hidden' : ''}` }, headCell, lane);
+    const isMain = tr === main;
+    const tb = (key, on, off, title, keep) => el('button', { class: 'tb' + (tr[key] ? ' on' : '') + (keep ? ' keep' : ''), title: t(title), onclick: (e) => { e.stopPropagation(); tr[key] = !tr[key]; commit(); refresh(); } }, ic(tr[key] ? on : off, 14));
+    const headCell = el('div', { class: 'tl-head' }, el('span', { class: 'tk' }, ic(KIND_ICON[tr.kind], 14)),
+      tb('lock', 'lock', 'unlock', 'Lock'), tr.kind !== 'audio' ? tb('hide', 'eyeoff', 'eye', 'Hide', true) : null,
+      (tr.kind === 'video' || tr.kind === 'audio') ? tb('mute', 'mute', 'vol', 'Mute', tr.kind === 'audio') : null,
+      isMain ? el('button', { class: 'cover', title: t('Cover'), style: p.cover ? { backgroundImage: `url(${p.cover})` } : {}, onclick: (e) => { e.stopPropagation(); emit('cover'); } }, ic('pencil', 13), t('Cover')) : null);
+    const lane = el('div', { class: 'tl-lane' }, tr.clips.map((c) => clipNode(c, tr, isMain)));
+    const row = el('div', { class: `tl-row r-${tr.kind}${isMain ? ' main' : ''}${tr.lock ? ' locked' : ''}${tr.hide ? ' hidden' : ''}` }, headCell, lane);
     row.dataset.id = tr.id; return row;
   }));
-  if (!p.tracks.some((tr) => tr.clips.length)) rows.append(el('div', { class: 'tl-empty' }, t('Drag media here, or press + on a file')));
+  if (!p.tracks.some((tr) => tr.clips.length)) rows.append(el('div', { class: 'tl-empty' }, ic('film', 18), el('span', { class: 'u' }, t('Drag material here and start to create'))));
   drawRuler(width); placeHead();
 }
 
@@ -147,7 +168,7 @@ function startDrag(e, c, tr, node) {
       s = clamp(s, timed ? Math.max(0, o.start - o.off / sp) : 0, end - MIN);
       c.start = s; c.dur = end - s; if (timed) c.off = o.off + (s - o.start) * sp;
     } else {
-      let en = snapTime(o.start + o.dur + d, c);
+      const en = snapTime(o.start + o.dur + d, c);
       const max = timed && m ? o.start + (m.dur - o.off) / sp : Infinity;
       c.dur = clamp(en, o.start + MIN, max) - o.start;
     }
@@ -168,5 +189,3 @@ function startDrag(e, c, tr, node) {
   };
   addEventListener('pointermove', move); addEventListener('pointerup', up);
 }
-
-export const timelineInfo = () => `${fmtTime(S.time, S.project.fps)} / ${fmtTime(projectDur(), S.project.fps)}`;

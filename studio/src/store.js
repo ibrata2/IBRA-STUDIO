@@ -262,5 +262,5 @@ export function removeMedia(id) {
 // ---------- i18n ----------
 import { AR } from './ar.js';
 const THEMES_EN = { 'theme.system': 'Match system', 'theme.light': 'Light', 'theme.dark': 'Dark' };
-const pretty = (s) => { const k = s.replace(/^(fx|an|look|type)\./, '').replace(/([a-z])([A-Z])/g, '$1 $2').replace(/ ([LRUD])$/, (m, d) => ' ' + { L: 'left', R: 'right', U: 'up', D: 'down' }[d]); return k[0].toUpperCase() + k.slice(1); };
-export const t = (s) => (S.lang === 'ar' ? (AR[s] ?? s) : THEMES_EN[s] ?? (/^(fx|an|look|type)\./.test(s) ? pretty(s) : s));
+const pretty = (s) => { const k = s.replace(/^(fx|an|look|type|mask)\./, '').replace(/([a-z])([A-Z])/g, '$1 $2').replace(/ ([LRUD])$/, (m, d) => ' ' + { L: 'left', R: 'right', U: 'up', D: 'down' }[d]); return k[0].toUpperCase() + k.slice(1); };
+export const t = (s) => (S.lang === 'ar' ? (AR[s] ?? s) : THEMES_EN[s] ?? (/^(fx|an|look|type|mask)\./.test(s) ? pretty(s) : s));

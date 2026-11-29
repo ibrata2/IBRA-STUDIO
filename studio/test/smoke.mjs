@@ -12,9 +12,9 @@ const errors = [];
 page.on('pageerror', (e) => errors.push('pageerror: ' + e.message));
 page.on('console', (m) => { if (m.type() === 'error') errors.push('console: ' + m.text()); });
 await page.goto('file://' + path.join(here, '../dist/index.html'));
-await page.waitForSelector('.ratio');
+await page.waitForSelector('.size');
 await page.screenshot({ path: path.join(out, mobile ? 'm-home.png' : 'home.png') });
-await page.click('.ratio');                                  // 9:16 project
+await page.click('.size:nth-child(2)');                     // 9:16 project
 await page.waitForSelector('.editor');
 const files = ['a.webm', 'b.webm', 'pic.png', 'music.ogg'].map((f) => path.join(here, 'media', f));
 await page.setInputFiles('body > input[type=file]', files);
@@ -31,7 +31,7 @@ await page.click('.tab:nth-child(3)', { force: true }).catch(() => {});
 await page.evaluate(() => { window.IBRA.seek(0.5); });
 // text, effect and split through the real buttons / shortcuts
 await page.evaluate(() => document.querySelector('.editor').dataset.sheet = 'lib');
-await page.click('.lib-body .btn.primary');                // Add text
+await page.evaluate(() => document.querySelector('.lib .tab:nth-child(3)').click()); await page.click('.lib .card .card-th');   // Add text
 await page.evaluate(() => { document.querySelector('.editor').dataset.sheet = ''; window.IBRA.S.sel = null; window.IBRA.seek(2); });
 await page.keyboard.press('s');                            // split everything at 2s
 await page.keyboard.press('Control+z'); await page.keyboard.press('Control+y');

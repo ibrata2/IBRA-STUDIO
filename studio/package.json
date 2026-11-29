@@ -3,7 +3,15 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "scripts": { "build": "node build.mjs", "test": "node test/smoke.mjs" },
-  "dependencies": { "mp4-muxer": "^5.2.1" },
-  "devDependencies": { "esbuild": "^0.25.0" }
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "node test/smoke.mjs"
+  },
+  "dependencies": {
+    "lucide": "^0.469.0",
+    "mp4-muxer": "^5.2.1"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.0"
+  }
 }

@@ -10,7 +10,12 @@ const freeStart = (kind) => {   // where the main track ends, so new clips line 
 };
 
 export function addMediaClip(m, at) {
-  const first = !S.project.tracks.some((t) => t.clips.length);
+  const p = S.project, first = !p.tracks.some((t) => t.clips.length);
+  // A new project starts at "Original" size: the first picture decides the frame.
+  if (p.auto && (m.kind === 'video' || m.kind === 'image') && m.w && m.h) {
+    const k = Math.min(1, 3840 / Math.max(m.w, m.h)), even = (n) => Math.max(2, Math.round(n * k / 2) * 2);
+    p.w = even(m.w); p.h = even(m.h); p.auto = false; emit('resize');
+  }
   const c = { ...structuredClone(CLIP_DEFAULTS), id: uid(), type: m.kind, mid: m.id, name: m.name, start: at ?? (m.kind === 'audio' ? S.time : freeStart('video')), dur: m.kind === 'image' ? 4 : Math.max(MIN, m.dur) };
   placeClip(c); S.sel = c.id; commit(); if (first) seek(0);
   return c;
