@@ -220,7 +220,11 @@ function aiView(sub) {
       ...runner('Make the montage', async (o) => {
         const r = await autoMontage({ ids: vis.filter((m) => ai.pick.has(m.id)).map((m) => m.id), musicId: ai.music || null, length: ai.length, style: ai.style, keepSound: ai.keep, title: ai.title, ...o });
         seek(0); setTimeout(() => emit('zoomfit'), 50);
-        return `${t('Done')} · ${r.clips} ${t('cuts')} · ${Math.round(r.seconds)}s${r.bpm ? ' · ' + r.bpm + ' BPM' : ''}`;
+        const parts = [`${t('Done')}: ${Math.round(r.seconds)}s`, `${r.clips} ${t('cuts')} ${t('from')} ${r.shots} ${t('shots')} ${t('in')} ${r.files} ${t('files')}`];
+        if (r.bpm) parts.push(`${t('Song')}: ${r.bpm} BPM · ${r.sections} ${t('sections')} · ${t('the part')} ${r.songPart}`);
+        if (r.drop != null) parts.push(`${t('The drop at')} ${r.drop.toFixed(1)}s`);
+        if (r.short) parts.push(t('Shorter than asked: there was not enough fresh footage.'));
+        return parts.join(' · ');
       })];
   }
   if (sub === 'silence') return [...head('Remove pauses', 'Listens to talking clips and cuts out the quiet gaps between the words, then closes the gaps.'), scopePick(),
@@ -458,6 +462,8 @@ function panelFor(c, tab, seg) {
       inline('Mode', selectOf(c, 'blend', [['source-over', t('Normal')], ['screen', t('Screen')], ['multiply', t('Multiply')], ['overlay', t('Overlay')], ['lighter', t('Add')], ['darken', t('Darken')], ['lighten', t('Lighten')], ['difference', t('Difference')]])),
       slider(c, 'Opacity', 'op', 0, 1, 0.01, { kf: true, mul: 100, unit: '%', def: 1 }),
     ], { check: { get: () => c.blend !== 'source-over' || propsAt(c, localT(c)).op < 1, set: (v) => { if (!v) { c.blend = 'source-over'; setProp(c, 'op', 1); } } }, reset: () => { c.blend = 'source-over'; setProp(c, 'op', 1); } }),
+    section('canvas', 'Background', [el('div', { class: 'pills' }, pill(t('None'), !c.bgBlur, () => { c.bgBlur = false; commit(); refresh(); drawInsp(); }), pill(t('Blur'), !!c.bgBlur, () => { c.bgBlur = true; commit(); refresh(); drawInsp(); })),
+      el('div', { class: 'hint u' }, t('Blur fills the empty space around a clip that does not fit the frame with a blurred copy of itself.'))]),
     c.type === 'image' && section('dur', 'Duration', [el('div', { class: 'hint' }, t('Drag the clip edge on the timeline to change how long a photo stays.'))])];
   if (tab === 'video' && seg === 'Mask') return [section('mask', 'Mask', [
     choices(['none', 'circle', 'square', 'heart', 'star'], c.mask, 'mask.', (x) => { c.mask = x; commit(); refresh(); }, { cls: 'th-text', icon: (x) => x }),

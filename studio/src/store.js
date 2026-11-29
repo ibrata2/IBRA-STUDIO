@@ -59,7 +59,7 @@ export const CLIP_DEFAULTS = {
   off: 0, speed: 1, vol: 1, aIn: 0, aOut: 0,
   x: 0, y: 0, scale: 1, rot: 0, op: 1, flipH: false, flipV: false, blend: 'source-over',
   br: 100, ct: 100, sat: 100, hue: 0, blur: 0, sepia: 0, gray: 0, inv: 0, preset: 'none',
-  mask: 'none', radius: 0, cropL: 0, cropT: 0, cropR: 0, cropB: 0,
+  mask: 'none', radius: 0, bgBlur: false, cropL: 0, cropT: 0, cropR: 0, cropB: 0,
   tr: 'none', trDur: 0.5, anIn: 'none', anInDur: 0.5, anOut: 'none', anOutDur: 0.5, kf: [],
 };
 export const TEXT_DEFAULTS = {

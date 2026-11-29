@@ -162,6 +162,7 @@ function drawLayer(g, L, W, H, frameOf, t) {
   }
   if (P.op <= 0.002) return;
   const B = baseSize(c, W, H, g);
+  if (c.bgBlur && (c.type === 'video' || c.type === 'image')) blurredBackground(g, c, frameOf(L), W, H, P.op);
   g.save();
   g.translate(W / 2 + P.x * W, H / 2 + P.y * H);
   if (P.rot) g.rotate(P.rot * Math.PI / 180);
@@ -211,6 +212,21 @@ function drawLayer(g, L, W, H, frameOf, t) {
   g.restore();
   if (X.cover?.a > 0.01) { g.save(); g.setTransform(1, 0, 0, 1, 0, 0); if (canFilter) g.filter = 'none'; g.globalAlpha = X.cover.a; g.fillStyle = X.cover.color; g.fillRect(0, 0, W, H); g.restore(); }
   if (X.leak > 0.01) { g.save(); g.setTransform(1, 0, 0, 1, 0, 0); if (canFilter) g.filter = 'none'; g.globalCompositeOperation = 'screen'; g.globalAlpha = X.leak; leak(g, W, H, t); g.restore(); }
+}
+
+/** The clip itself, blown up to fill the frame, blurred and dimmed, behind the clip (for footage that does not fit). */
+let blurCv;
+function blurredBackground(g, c, src, W, H, op) {
+  if (!src) return;
+  const sw = src.videoWidth || src.naturalWidth || src.width, sh = src.videoHeight || src.naturalHeight || src.height; if (!sw || !sh) return;
+  const bw = 48, bh = Math.max(8, Math.round(48 * H / W));
+  blurCv ||= document.createElement('canvas'); if (blurCv.width !== bw || blurCv.height !== bh) { blurCv.width = bw; blurCv.height = bh; }
+  const b = blurCv.getContext('2d'), k = Math.max(bw / sw, bh / sh);
+  try { b.drawImage(src, (bw - sw * k) / 2, (bh - sh * k) / 2, sw * k, sh * k); } catch { return; }
+  g.save(); g.setTransform(1, 0, 0, 1, 0, 0); if (canFilter) g.filter = `blur(${Math.max(6, W / 60)}px)`;
+  g.globalAlpha = clamp(op, 0, 1); g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
+  g.drawImage(blurCv, -W * 0.05, -H * 0.05, W * 1.1, H * 1.1);
+  if (canFilter) g.filter = 'none'; g.fillStyle = 'rgba(0,0,0,.28)'; g.fillRect(0, 0, W, H); g.restore();
 }
 
 let tinyCv;
