@@ -372,6 +372,46 @@ function choices(list, current, label, apply, thumb) {
     el('div', { class: 'card-th ' + (thumb?.cls || 'th-tr'), style: thumb?.style?.(x) || {} }, x === 'none' ? ic('x', 20, 1.5) : (thumb?.icon ? ic(typeof thumb.icon === 'function' ? thumb.icon(x) : thumb.icon, 20, 1.5) : null)), el('span', { class: 'u' }, t(label + x)))));
 }
 
+/**
+ * Everything that changes the picked clip, in one strip at the top: filter, colour changes, transition, animations,
+ * speed, keyframes, mask, crop, background, blend, sound changes, and the effects lying over it on the timeline.
+ * Tap one to open its settings; the cross takes it off.
+ */
+function appliedView(c) {
+  const items = [], go = (tab, seg) => () => { insState.tab = tab; if (seg) insState.seg[tab] = seg; drawInsp(); };
+  const add = (icon, label, open, remove) => items.push(el('span', { class: 'ap' }, el('button', { class: 'ap-main', onclick: open }, ic(icon, 13), el('span', {}, label)),
+    remove ? el('button', { class: 'ap-x', title: t('Remove'), onclick: () => { remove(); commit(); refresh(); drawInsp(); } }, ic('x', 11, 2.4)) : null));
+  const pic = c.type === 'video' || c.type === 'image', txt = c.type === 'text' || c.type === 'sticker', sound = c.type === 'video' || c.type === 'audio';
+  if (pic && c.preset && c.preset !== 'none') add('filter', `${t('Filter')}: ${t('look.' + c.preset)}`, go('adjust', 'Filter'), () => { c.preset = 'none'; });
+  const adj = ['br', 'ct', 'sat', 'hue', 'blur', 'sepia', 'gray', 'inv'].filter((k) => (c[k] ?? 0) !== ({ br: 100, ct: 100, sat: 100 }[k] ?? 0));
+  if (pic && adj.length) add('adjust', `${t('Adjust')} (${adj.length})`, go('adjust', 'Basic'), () => Object.assign(c, { br: 100, ct: 100, sat: 100, hue: 0, blur: 0, sepia: 0, gray: 0, inv: 0 }));
+  if (pic && c.tr && c.tr !== 'none') add('tr', `${t('Transition')}: ${t('an.' + c.tr)}`, go('anim', 'Transition'), () => { c.tr = 'none'; });
+  if (c.anIn && c.anIn !== 'none') add('fx', `${t('In')}: ${t('an.' + c.anIn)}`, go('anim', 'In'), () => { c.anIn = 'none'; });
+  if (c.anOut && c.anOut !== 'none') add('fx', `${t('Out')}: ${t('an.' + c.anOut)}`, go('anim', 'Out'), () => { c.anOut = 'none'; });
+  if (c.freeze) add('freeze', t('Frozen frame'), go('video', 'Basic'));
+  else if ((c.speed ?? 1) !== 1) add('speed', `${t('Speed')} ${+c.speed.toFixed(2)}x`, go('speed'), () => setSpeed(c, 1));
+  if (c.kf?.length) add('kf', `${t('Keyframe')} × ${c.kf.length}`, go(pic ? 'video' : 'text', 'Basic'), () => { c.kf = []; });
+  if (pic && c.mask && c.mask !== 'none') add('shapes', `${t('Mask')}: ${t('mask.' + c.mask)}`, go('video', 'Mask'), () => { c.mask = 'none'; });
+  if (pic && c.radius > 0) add('square', t('Round corners'), go('video', 'Mask'), () => { c.radius = 0; });
+  if (pic && (c.cropL || c.cropR || c.cropT || c.cropB)) add('crop', t('Crop'), go('video', 'Crop'), () => { c.cropL = c.cropR = c.cropT = c.cropB = 0; });
+  if (pic && c.bgBlur) add('image', `${t('Background')}: ${t('Blur')}`, go('video', 'Basic'), () => { c.bgBlur = false; });
+  if ((c.blend && c.blend !== 'source-over') || (c.op ?? 1) < 1) add('layers', t('Blend'), go(pic ? 'video' : 'text', 'Basic'), () => { c.blend = 'source-over'; c.op = 1; });
+  if (c.flipH || c.flipV) add('fliph', t('Flip'), go(pic ? 'video' : 'text', 'Basic'), () => { c.flipH = c.flipV = false; });
+  if (sound && c.muted) add('mute', t('Muted'), go('audio'), () => { c.muted = false; });
+  else if (sound && (c.vol ?? 1) !== 1) add('vol', `${t('Volume')} ${Math.round(c.vol * 100)}%`, go('audio'), () => { c.vol = 1; });
+  if (sound && (c.aIn > 0 || c.aOut > 0)) add('wave', `${t('Fade in')} / ${t('Fade out')}`, go('audio'), () => { c.aIn = c.aOut = 0; });
+  if (txt && c.hl) add('text', t('Highlight the spoken word'), go('text', 'Effects'), () => { c.hl = false; });
+  if (txt && c.strokeW > 0) add('text', t('Stroke'), go('text', 'Effects'), () => { c.strokeW = 0; });
+  if (txt && c.glow > 0) add('text', t('Glow'), go('text', 'Effects'), () => { c.glow = 0; });
+  // Effects on their own tracks that cover this clip's time.
+  if (c.type !== 'fx') for (const tr of S.project.tracks) if (tr.kind === 'fx' && !tr.hide) for (const f of tr.clips) {
+    if (f.start < c.start + c.dur - 0.01 && f.start + f.dur > c.start + 0.01)
+      add('fx', `${t('Effect')}: ${t('fx.' + f.fx)}`, () => { S.sel = f.id; emit('select'); }, () => { tr.clips = tr.clips.filter((x) => x !== f); });
+  }
+  return el('div', { class: 'applied' }, el('div', { class: 'ap-title' }, t('Applied to this clip')),
+    items.length ? el('div', { class: 'ap-list' }, items) : el('div', { class: 'hint u' }, t('Nothing yet. Pick a filter, effect, transition or animation from the library, or change the settings below.')));
+}
+
 function tabsFor(c) {
   if (!c) return [];
   if (c.type === 'fx') return [['fx', 'Effect']];
@@ -398,7 +438,7 @@ function drawInsp() {
   const segs = { video: ['Basic', 'Mask', 'Crop'], text: c.type === 'text' ? ['Basic', 'Effects'] : null, anim: c.type === 'video' || c.type === 'image' ? ['In', 'Out', 'Transition'] : ['In', 'Out'], adjust: ['Basic', 'Filter'] }[tab];
   const seg = segs ? (segs.includes(insState.seg[tab]) ? insState.seg[tab] : segs[0]) : null;
   const segBar = segs ? el('div', { class: 'seg' }, segs.map((s) => el('button', { class: s === seg ? 'on' : '', onclick: () => { insState.seg[tab] = s; drawInsp(); } }, t(s)))) : null;
-  const body = el('div', { class: 'insp-body' }, ...panelFor(c, tab, seg));
+  const body = el('div', { class: 'insp-body' }, appliedView(c), ...panelFor(c, tab, seg));
   insp.replaceChildren(head, segBar || '', body);
   body.scrollTop = scroll;
 }

@@ -346,4 +346,6 @@ export const AR = {
   "Shorter than asked: there was not enough fresh footage.": "طلع أقصر من المطلوب لأن اللقطات المتوفرة ما تكفي بدون تكرار.",
   "Choosing the shots…": "جاري اختيار اللقطات…",
   "The song is too short for an edit": "الأغنية قصيرة كلش",
+  "Applied to this clip": "المطبّق على هذا المقطع",
+  "Nothing yet. Pick a filter, effect, transition or animation from the library, or change the settings below.": "ماكو شي بعد. اختار فلتر أو مؤثر أو انتقال أو حركة من المكتبة، أو غيّر الإعدادات جوّه.",
 };

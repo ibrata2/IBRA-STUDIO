@@ -92,7 +92,9 @@ function clipNode(c, tr, isMain) {
   const label = kind === 'text' || kind === 'sticker' ? String(c.text).split('\n')[0] : kind === 'fx' ? t('fx.' + c.fx) : (c.name || m?.name || '');
   const n = el('div', { class: `clip k-${kind}${c.id === S.sel ? ' sel' : ''}${m?.missing ? ' missing' : ''}`, style: { left: c.start * S.pps + 'px', width: Math.max(4, c.dur * S.pps) + 'px' } });
   n.dataset.id = c.id;
-  const badges = [c.speed && c.speed !== 1 ? `${+c.speed.toFixed(2)}x` : '', c.freeze ? '❄' : '', c.muted ? '🔇' : ''].filter(Boolean);
+  const fxOver = c.type !== 'fx' && S.project.tracks.some((tr2) => tr2.kind === 'fx' && tr2.clips.some((f) => f.start < c.start + c.dur - 0.01 && f.start + f.dur > c.start + 0.01));
+  const colour = (c.preset && c.preset !== 'none') || ['br', 'ct', 'sat'].some((k) => c[k] != null && c[k] !== 100) || ['hue', 'blur', 'sepia', 'gray', 'inv'].some((k) => c[k]);
+  const badges = [c.speed && c.speed !== 1 ? `${+c.speed.toFixed(2)}x` : '', c.freeze ? '❄' : '', c.muted ? '🔇' : '', colour ? '◐' : '', (c.anIn && c.anIn !== 'none') || (c.anOut && c.anOut !== 'none') ? '↯' : '', fxOver ? '✦' : '', c.bgBlur ? '▦' : ''].filter(Boolean);
   const cap = el('div', { class: 'cap' },
     kind === 'text' ? ic('text', 12) : kind === 'sticker' ? ic('sticker', 12) : kind === 'fx' ? ic('fx', 12) : kind === 'audio' ? ic('music', 12) : null,
     el('span', { class: 'u' }, label), (kind === 'video' || kind === 'audio' || kind === 'image') && isMain ? el('span', { class: 'd' }, fmtTime(c.dur, S.project.fps)) : null,
