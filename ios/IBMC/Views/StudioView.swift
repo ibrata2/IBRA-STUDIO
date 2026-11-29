@@ -1,5 +1,6 @@
 import SwiftUI
 import WebKit
+import Speech
 
 /// IBRA STUDIO's first screen: the video editor. The editor is one web page (index.html in the bundle, built from /studio)
 /// shown in a web view under its own address, so it keeps its projects in the web view's storage. The page talks back with
@@ -65,6 +66,7 @@ private struct StudioWeb: UIViewRepresentable {
         web.scrollView.bounces = false
         web.scrollView.contentInsetAdjustmentBehavior = .never
         web.allowsBackForwardNavigationGestures = false
+        context.coordinator.web = web
         web.load(URLRequest(url: URL(string: "\(Self.scheme)://app/index.html")!))
         return web
     }
@@ -74,6 +76,9 @@ private struct StudioWeb: UIViewRepresentable {
     final class Coordinator: NSObject, WKScriptMessageHandler, WKNavigationDelegate, WKUIDelegate, WKURLSchemeHandler {
         var parent: StudioWeb
         private var saves: [String: (handle: FileHandle, url: URL)] = [:]
+        private var speech: [String: (handle: FileHandle, url: URL, locale: String)] = [:]
+        private var tasks: [String: SFSpeechRecognitionTask] = [:]
+        weak var web: WKWebView?
 
         init(_ parent: StudioWeb) { self.parent = parent }
 
@@ -99,6 +104,22 @@ private struct StudioWeb: UIViewRepresentable {
             switch command {
             case "tools":
                 parent.showTools = true
+            case "sttBegin":
+                guard let id = body["id"] as? String else { return }
+                let url = FileManager.default.temporaryDirectory.appendingPathComponent("captions-\(id).wav")
+                try? FileManager.default.removeItem(at: url)
+                FileManager.default.createFile(atPath: url.path, contents: nil)
+                if let handle = try? FileHandle(forWritingTo: url) { speech[id] = (handle, url, body["locale"] as? String ?? "ar-SA") }
+            case "sttChunk":
+                guard let id = body["id"] as? String, let job = speech[id], let text = body["data"] as? String, let data = Data(base64Encoded: text) else { return }
+                try? job.handle.write(contentsOf: data)
+            case "sttEnd":
+                guard let id = body["id"] as? String, let job = speech.removeValue(forKey: id) else { return }
+                try? job.handle.close()
+                listen(id: id, url: job.url, locale: job.locale)
+            case "sttCancel":
+                guard let id = body["id"] as? String else { return }
+                tasks.removeValue(forKey: id)?.cancel()
             case "saveBegin":
                 guard let id = body["id"] as? String else { return }
                 let name = (body["name"] as? String ?? "IBRA STUDIO.mp4").replacingOccurrences(of: "/", with: "-")
@@ -117,6 +138,46 @@ private struct StudioWeb: UIViewRepresentable {
                 parent.exported = ExportedFile(url: save.url)
             default:
                 break
+            }
+        }
+
+        // MARK: Auto captions
+
+        /// Sends a message to the page (window.__ibraHost).
+        private func tell(_ message: [String: Any]) {
+            guard let data = try? JSONSerialization.data(withJSONObject: message), let json = String(data: data, encoding: .utf8) else { return }
+            DispatchQueue.main.async { self.web?.evaluateJavaScript("window.__ibraHost && window.__ibraHost(\(json))") }
+        }
+
+        /// Apple's recognizer writes down the WAV the editor sent; the words go back with their times.
+        private func listen(id: String, url: URL, locale: String) {
+            let fail: (String) -> Void = { text in self.tell(["cmd": "stt", "id": id, "type": "error", "text": text]); try? FileManager.default.removeItem(at: url) }
+            SFSpeechRecognizer.requestAuthorization { status in
+                DispatchQueue.main.async {
+                    guard status == .authorized else { return fail(L.t("Allow speech recognition for IBRA STUDIO in Settings", "اسمح لـ IBRA STUDIO بالتعرف على الكلام من الإعدادات")) }
+                    guard let recognizer = SFSpeechRecognizer(locale: Locale(identifier: locale)), recognizer.isAvailable else {
+                        return fail(L.t("Speech recognition for this language isn't available right now", "التعرف على هاي اللغة مو متوفر هسه"))
+                    }
+                    self.tell(["cmd": "stt", "id": id, "type": "status", "text": L.t("Writing down the speech…", "جاري كتابة الكلام…")])
+                    self.tell(["cmd": "stt", "id": id, "type": "progress", "value": 0.3])
+                    let request = SFSpeechURLRecognitionRequest(url: url)
+                    request.shouldReportPartialResults = false
+                    request.addsPunctuation = true
+                    if recognizer.supportsOnDeviceRecognition { request.requiresOnDeviceRecognition = true }
+                    var finished = false
+                    self.tasks[id] = recognizer.recognitionTask(with: request) { result, error in
+                        guard !finished else { return }
+                        if let error {
+                            finished = true; self.tasks[id] = nil
+                            return fail((error as NSError).code == 1110 ? L.t("No speech was found", "ما لگيت كلام") : error.localizedDescription)
+                        }
+                        guard let result, result.isFinal else { return }
+                        finished = true; self.tasks[id] = nil
+                        let words = result.bestTranscription.segments.map { ["t": $0.substring, "s": $0.timestamp, "d": $0.duration] as [String: Any] }
+                        self.tell(["cmd": "stt", "id": id, "type": "done", "words": words])
+                        try? FileManager.default.removeItem(at: url)
+                    }
+                }
             }
         }
 

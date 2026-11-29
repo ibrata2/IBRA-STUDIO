@@ -14,23 +14,30 @@ export const host = {
     else if (this.kind === 'ios') window.webkit.messageHandlers.ibra.postMessage(msg);
   },
   openTools() { this.send('tools'); },
-  async saveBlob(name, blob) {
-    if (this.kind === 'android' || this.kind === 'ios') {
-      // Phones cannot take a blob download from a web view: hand the file over in pieces.
-      const id = Math.random().toString(36).slice(2), CH = 512 * 1024;
-      this.send('saveBegin', { id, name, mime: blob.type, size: blob.size });
-      for (let o = 0; o < blob.size; o += CH) {
-        const buf = new Uint8Array(await blob.slice(o, o + CH).arrayBuffer());
-        let s = ''; for (let i = 0; i < buf.length; i += 0x8000) s += String.fromCharCode.apply(null, buf.subarray(i, i + 0x8000));
-        this.send('saveChunk', { id, data: btoa(s) });
-      }
-      this.send('saveEnd', { id });
-      return;
+  /** Hands a file to the app in base64 pieces: <prefix>Begin, <prefix>Chunk, <prefix>End. */
+  async sendBlob(prefix, blob, extra = {}) {
+    const id = Math.random().toString(36).slice(2), CH = 512 * 1024;
+    this.send(prefix + 'Begin', { id, mime: blob.type, size: blob.size, ...extra });
+    for (let o = 0; o < blob.size; o += CH) {
+      const buf = new Uint8Array(await blob.slice(o, o + CH).arrayBuffer());
+      let s = ''; for (let i = 0; i < buf.length; i += 0x8000) s += String.fromCharCode.apply(null, buf.subarray(i, i + 0x8000));
+      this.send(prefix + 'Chunk', { id, data: btoa(s) });
     }
+    this.send(prefix + 'End', { id });
+    return id;
+  },
+  /** Messages from the app: Windows posts them, the phones call window.__ibraHost(json). */
+  listen(fn) { (this._ears ||= []).push(fn); return () => { this._ears = this._ears.filter((f) => f !== fn); }; },
+  async saveBlob(name, blob) {
+    if (this.kind === 'android' || this.kind === 'ios') { await this.sendBlob('save', blob, { name }); return; }
     const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
     document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
   },
 };
+
+const hear = (msg) => { try { if (typeof msg === 'string') msg = JSON.parse(msg); } catch { return; } for (const f of host._ears || []) f(msg); };
+window.__ibraHost = hear;
+if (host.kind === 'windows') window.chrome.webview.addEventListener('message', (e) => hear(e.data));
 
 export const RESOLUTIONS = { '480p': 480, '720p': 720, '1080p': 1080, '2K': 1440, '4K': 2160 };
 const VIDEO_CODECS = [['avc', 'avc1.640034'], ['avc', 'avc1.640028'], ['avc', 'avc1.4d0028'], ['avc', 'avc1.42001f'], ['vp9', 'vp09.00.40.08'], ['av1', 'av01.0.08M.08']];
@@ -61,12 +68,12 @@ async function pickAudio() {
 }
 
 /** Mix every sounding clip into one stereo buffer. */
-async function mixAudio(p, dur) {
+export async function mixAudio(p, dur, rate = 48000, channels = 2) {
   const sounding = p.tracks.filter((t) => !t.mute && t.kind !== 'text' && t.kind !== 'fx')
     .flatMap((t) => t.clips).filter((c) => (c.type === 'video' || c.type === 'audio') && !c.muted && (c.vol ?? 1) > 0);
   if (!sounding.length) return null;
   const OAC = window.OfflineAudioContext || window.webkitOfflineAudioContext;
-  const ctx = new OAC(2, Math.max(1, Math.ceil(dur * 48000)), 48000), cache = new Map();
+  const ctx = new OAC(channels, Math.max(1, Math.ceil(dur * rate)), rate), cache = new Map();
   let any = false;
   for (const c of sounding) {
     const m = S.media.get(c.mid); if (!m?.blob) continue;

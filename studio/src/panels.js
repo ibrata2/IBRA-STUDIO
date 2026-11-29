@@ -4,6 +4,7 @@ import { PRESETS, TRANSITIONS, ANIMS_IN, ANIMS_OUT, FX, KF_PROPS, refresh, seek,
 import { addMediaClip, addText, addSticker, addFx, importSrt, setSpeed, setProp, toggleKeyframe } from './ops.js';
 import { toSrt, host } from './exporter.js';
 import { ic } from './icons.js';
+import { autoCaptions, SPOKEN, MODELS, engine } from './captions.js';
 
 // ---------- library ----------
 const TABS = [['media', 'video', 'Media'], ['audio', 'music', 'Audio'], ['text', 'text', 'Text'], ['stickers', 'sticker', 'Stickers'], ['fx', 'fx', 'Effects'],
@@ -144,10 +145,7 @@ function drawLib() {
     body.append(el('div', { class: 'grid' }, TR_GROUPS[sub].map((x) => card({ name: t('an.' + x), cls: 'th-tr', on: c?.tr === x, onclick: () => apply(x), add: () => apply(x), extra: ic('tr', 26, 1.5) }))),
       el('div', { class: 'hint' }, t('Pick a clip, then a transition. It plays as the clip comes in.')));
   } else if (tab === 'captions') {
-    if (sub === 'auto') body.append(el('div', { class: 'lib-title' }, t('Auto captions')),
-      el('div', { class: 'hint' }, t('Turn speech into captions with the IBMC "Speech to Text" tool: it saves an SRT file. Then import that file here.')),
-      el('button', { class: 'btn cyan block', onclick: () => (host.native ? host.openTools() : emit('toast', 'The IBMC tools open inside the installed app')) }, ic('tools', 14), t('Open IBMC tools')),
-      el('button', { class: 'btn block', onclick: importSrtFile }, ic('upload', 14), t('Import SRT')));
+    if (sub === 'auto') body.append(...autoCaptionsView());
     else if (sub === 'import') body.append(el('button', { class: 'btn cyan block', onclick: importSrtFile }, ic('upload', 14), t('Import SRT')),
       el('button', { class: 'btn block', onclick: () => host.saveBlob((S.project.name || 'captions') + '.srt', new Blob([toSrt(S.project)], { type: 'text/plain' })) }, ic('download', 14), t('Export SRT')));
     else body.append(el('button', { class: 'btn cyan block', onclick: () => addText({ text: t('Caption'), size: 0.045, y: 0.36, bgOp: 0.55, shadow: 0, bold: false }) }, ic('plus', 14), t('Add a caption at the playhead')));
@@ -161,6 +159,41 @@ function drawLib() {
       el('div', { class: 'hint' }, t('Pick a clip, then adjust its colours on the right.')));
   }
   lib.replaceChildren(tabs, el('div', { class: 'lib-wrap' }, subnav, body));
+}
+
+// ---------- auto captions ----------
+const CAPTION_STYLES = [['Box', { bgOp: 0.55, bg: '#000000', color: '#ffffff', strokeW: 0 }], ['Outline', { bgOp: 0, strokeW: 7, stroke: '#000000', color: '#ffffff' }],
+  ['Yellow', { bgOp: 0, strokeW: 7, stroke: '#000000', color: '#ffe600' }], ['Plain', { bgOp: 0, strokeW: 0, shadow: 0.6, color: '#ffffff' }]];
+const cap = { lang: 'ar', model: '', style: 0, replace: true, busy: null };
+function autoCaptionsView() {
+  const kind = engine(), models = MODELS[kind];
+  if (models.length && !models.some(([v]) => v === cap.model)) cap.model = models[0][0];
+  const status = el('div', { class: 'hint u', id: 'capstatus' }, cap.msg || ''), bar = el('div', { class: 'bar on', id: 'capbar', style: { display: cap.busy ? 'block' : 'none' } }, el('i', { style: { width: (cap.k || 0) * 100 + '%' } }));
+  const say = (m) => { cap.msg = m; const n = document.getElementById('capstatus'); if (n) n.textContent = m; };
+  const bar2 = (k, show = true) => { cap.k = k; const n = document.getElementById('capbar'); if (n) { n.style.display = show ? 'block' : 'none'; n.firstChild.style.width = (k * 100).toFixed(1) + '%'; } };
+  const btn = (label) => { const n = document.getElementById('capgo'); if (n) n.textContent = label; };
+  const lab = (k, ctl) => el('div', { class: 'f' }, el('span', {}, t(k)), ctl);
+  const go = el('button', { class: 'btn cyan block', id: 'capgo' }, t(cap.busy ? 'Cancel' : 'Generate'));
+  go.onclick = async () => {
+    if (cap.busy) { cap.busy.cancel = true; return; }
+    const signal = cap.busy = { cancel: false }; btn(t('Cancel')); bar2(0);
+    try {
+      const n = await autoCaptions({ lang: cap.lang, model: cap.model, replace: cap.replace, style: CAPTION_STYLES[cap.style][1], signal,
+        onStatus: (m) => say(t(m)), onProgress: (k) => bar2(k) });
+      say(t('Captions added') + ': ' + n); emit('toast', t('Captions added') + ': ' + n);
+    } catch (e) { say(e.message === 'cancelled' ? t('Stopped') : t(e.message)); }
+    cap.busy = null; btn(t('Generate')); bar2(0, false);
+  };
+  return [el('div', { class: 'lib-title' }, t('Auto captions')),
+    el('div', { class: 'hint u' }, t(kind === 'whisper-app' ? 'Listens to the sound on the timeline and writes timed captions, on this computer. Arabic comes out in Modern Standard Arabic.'
+      : kind === 'apple' ? "Listens to the sound on the timeline with the iPhone's own speech recognition and writes timed captions."
+      : 'Listens to the sound on the timeline and writes timed captions on this device. The first time needs the internet to download the speech model.')),
+    lab('Spoken language', el('select', { onchange: (e) => { cap.lang = e.target.value; } }, SPOKEN.filter(([v]) => kind !== 'apple' || v !== 'auto').map(([v, n]) => el('option', { value: v, selected: v === cap.lang }, t(n))))),
+    models.length ? lab('Speech model', el('select', { onchange: (e) => { cap.model = e.target.value; } }, models.map(([v, n]) => el('option', { value: v, selected: v === cap.model }, t(n))))) : null,
+    lab('Style', el('div', { class: 'pills' }, CAPTION_STYLES.map(([n, st], i) => el('button', { class: 'pill' + (cap.style === i ? ' on' : ''), onclick: (e) => { cap.style = i; for (const b of e.currentTarget.parentNode.children) b.classList.toggle('on', b === e.currentTarget); },
+      style: { color: st.color, background: st.bgOp ? '#000' : '#3a3a40', textShadow: st.strokeW ? '-1px -1px 0 #000,1px 1px 0 #000,-1px 1px 0 #000,1px -1px 0 #000' : '' } }, t(n))))),
+    el('label', { class: 'frow', style: { gap: '8px', cursor: 'pointer' } }, el('input', { type: 'checkbox', checked: cap.replace, onchange: (e) => { cap.replace = e.target.checked; } }), el('span', {}, t('Delete current auto captions'))),
+    go, bar, status];
 }
 
 function addBackground(a, b) {
