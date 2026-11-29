@@ -12,9 +12,9 @@ const seen = new Set();
 const ALLOW = /^(IBRA|STUDIO|IBMC|IB|RA|H\.264|mp4|fps|TikTok|Reels|YouTube|Instagram|Post|Cinema|Telegram|ibraprogram|netlify|app|English|Aa|TT|tt|Tt|B|I|X|Y|SRT|WAV|MB|x|s|f|px|K|Q|W|Ctrl|Shift|Space|Delete|Del|Original|t\.me|ibraprogram\.netlify\.app)$/;
 async function grab(tag) {
   if (lang !== 'ar') return;
-  const words = await page.evaluate(() => { const r = []; const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); let n; while ((n = w.nextNode())) { const el = n.parentElement; if (!el || el.closest('canvas,.card-name.media,.clip .cap,textarea,option') || getComputedStyle(el).display === 'none') continue; const s = n.textContent.trim(); if (/[A-Za-z]{2,}/.test(s)) r.push(s); }
+  const words = await page.evaluate(() => { const r = []; for (const n of document.querySelectorAll('*')) if (n.childNodes.length === 1 && n.textContent === 'null') r.push('null@' + n.className + '<' + n.parentElement?.className); const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); let n; while ((n = w.nextNode())) { const el = n.parentElement; if (!el || el.closest('canvas,.card-name.media,.clip .cap,textarea,option') || getComputedStyle(el).display === 'none') continue; const s = n.textContent.trim(); if (/[A-Za-z]{2,}/.test(s)) r.push(s); }
     for (const e of document.querySelectorAll('[title],[placeholder],option')) { const s = (e.title || e.placeholder || (e.tagName === 'OPTION' ? e.textContent : '')).trim(); if (/[A-Za-z]{2,}/.test(s)) r.push(s); } return r; });
-  for (const s of words) { const bad = s.split(/[\s·:/()|,.\-+→›]+/).filter((x) => /[A-Za-z]{2,}/.test(x) && !ALLOW.test(x)); if (bad.length) seen.add(s); }
+  for (const s of words) { if (s === 'null') console.log('NULL at', tag); const bad = s.split(/[\s·:/()|,.\-+→›]+/).filter((x) => /[A-Za-z]{2,}/.test(x) && !ALLOW.test(x)); if (bad.length) seen.add(s); }
 }
 const shot = (n) => page.screenshot({ path: path.join(out, `${lang}-${theme}-${n}.png`) });
 await grab('home'); await shot('home');
@@ -28,16 +28,16 @@ for (let i = 0; i < tabs; i++) {
   await page.click(`.lib .tab:nth-child(${i + 1})`);
   const subs = await page.$$eval('.lib .sn', (n) => n.map((x, j) => x.tagName === 'BUTTON' ? j : -1).filter((j) => j >= 0));
   for (const j of subs) { await page.click(`.lib .subnav > :nth-child(${j + 1})`); await page.waitForTimeout(60); await grab('lib'); }
-  if (i === 2) { await page.click('.lib .subnav > :nth-child(3)'); await shot('lib-text'); }
+  if (i === 3) { await shot('lib-text'); }
 }
 // each clip type and its inspector pages
 for (const type of ['video', 'image', 'audio', 'text', 'sticker', 'fx']) {
   await page.evaluate((type) => { const I = window.IBRA, S = I.S; let c = S.project.tracks.flatMap((t) => t.clips).find((c) => c.type === type);
-    if (!c && type === 'text') { document.querySelector('.lib .tab:nth-child(3)').click(); }
+    if (!c && type === 'text') { document.querySelector('.lib .tab:nth-child(4)').click(); }
     if (c) { I.seek(c.start + 0.3); I.select(c.id); } }, type);
-  if (type === 'text') { await page.click('.lib .tab:nth-child(3)'); await page.click('.lib .subnav > :nth-child(2)'); await page.click('.lib .card .card-th'); }
-  if (type === 'sticker') { await page.click('.lib .tab:nth-child(4)'); await page.click('.lib .emo'); }
-  if (type === 'fx') { await page.click('.lib .tab:nth-child(5)'); await page.click('.lib .card .card-th'); }
+  if (type === 'text') { await page.click('.lib .tab:nth-child(4)'); await page.click('.lib .subnav > :nth-child(3)'); await page.click('.lib .card .card-th'); }
+  if (type === 'sticker') { await page.click('.lib .tab:nth-child(5)'); await page.click('.lib .emo'); }
+  if (type === 'fx') { await page.click('.lib .tab:nth-child(6)'); await page.click('.lib .card .card-th'); }
   await page.evaluate(() => window.IBRA.S.sel && document.dispatchEvent(new Event('x')));
   await page.waitForTimeout(150);
   const tt = await page.$$eval('.insp .ttab', (n) => n.length);

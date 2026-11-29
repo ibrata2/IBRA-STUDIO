@@ -17,7 +17,7 @@ await page.goto('file://' + path.join(here, '../dist/index.html')); await page.c
 await page.setInputFiles('body > input[type=file]', [path.join(here, 'media/a.webm')]);
 await page.waitForFunction(() => window.IBRA.S.media.size === 1);
 await page.evaluate(() => window.IBRA.addMediaClip([...window.IBRA.S.media.values()][0]));
-await page.click('.lib .tab:nth-child(7)');          // Captions
+await page.click('.lib .tab:nth-child(8)');          // Captions
 await page.click('#capgo');
 await page.waitForFunction(() => !document.querySelector('#capgo') || document.querySelector('#capgo').textContent !== 'إلغاء', null, { timeout: 30000 });
 await page.waitForTimeout(300);

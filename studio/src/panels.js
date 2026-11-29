@@ -5,24 +5,26 @@ import { addMediaClip, addText, addSticker, addFx, importSrt, setSpeed, setProp,
 import { toSrt, host } from './exporter.js';
 import { ic } from './icons.js';
 import { autoCaptions, SPOKEN, MODELS, engine } from './captions.js';
+import { autoMontage, removeSilences, splitScenes, smartTransitions, autoEnhance, look } from './ai.js';
 
 // ---------- library ----------
-const TABS = [['media', 'video', 'Media'], ['audio', 'music', 'Audio'], ['text', 'text', 'Text'], ['stickers', 'sticker', 'Stickers'], ['fx', 'fx', 'Effects'],
+const TABS = [['media', 'video', 'Media'], ['ai', 'wand', 'AI'], ['audio', 'music', 'Audio'], ['text', 'text', 'Text'], ['stickers', 'sticker', 'Stickers'], ['fx', 'fx', 'Effects'],
   ['tr', 'tr', 'Transitions'], ['captions', 'captions', 'Captions'], ['filters', 'filter', 'Filters'], ['adjust', 'adjust', 'Adjustment']];
 const NAV = {
   media: [['Import', ['local:Media']], ['Library', ['bg:Backgrounds', 'colors:Colors']]],
+  ai: [['AI editing', ['montage:Auto montage', 'silence:Remove pauses', 'scenes:Split by scenes', 'trans:Smart transitions', 'enhance:Auto enhance', 'captions:Auto captions']]],
   audio: [['Import', ['local:Music']], ['Record', ['rec:Voice-over']]],
-  text: [['Add text', ['default:Default text']], ['Text template', ['tpl:Templates']], ['Fonts', ['fonts:My fonts']]],
+  text: [['Add text', ['default:Default text']], ['Text template', ['tpl:Templates', 'motion:Motion titles']], ['Fonts', ['fonts:My fonts']]],
   stickers: [['Stickers', ['faces:Faces', 'hands:Hands', 'hearts:Hearts', 'signs:Symbols', 'arrows:Arrows', 'nature:Nature']]],
-  fx: [['Video effects', ['basic:Basic', 'retro:Retro', 'motion:Motion', 'light:Light']]],
+  fx: [['Video effects', ['basic:Basic', 'retro:Retro', 'motion:Motion', 'light:Light', 'weather:Weather']]],
   tr: [['Transitions', ['basic:Basic', 'slide:Slide', 'wipe:Wipe', 'camera:Camera', 'shape:Shape']]],
   captions: [['Captions', ['auto:Auto captions', 'import:Import captions', 'add:Add captions']]],
   filters: [['Filters', ['featured:Featured', 'life:Life', 'retro:Retro', 'movies:Movies', 'mono:Mono']]],
   adjust: [['Add adjustment', ['custom:Custom adjustment']]],
 };
-const FX_GROUPS = { basic: ['vignette', 'blur', 'tint', 'letterbox'], retro: ['old', 'grain', 'rgb', 'glitch'], motion: ['shake', 'zoomPulse'], light: ['flash', 'strobe'] };
-const TR_GROUPS = { basic: ['fade', 'flash', 'blur'], slide: ['slideL', 'slideR', 'slideU', 'slideD'], wipe: ['wipeL', 'wipeR', 'wipeU', 'wipeD'], camera: ['zoomIn', 'zoomOut', 'spin'], shape: ['circle'] };
-const LOOK_GROUPS = { featured: ['vivid', 'cinema', 'gold', 'teal', 'dream'], life: ['warm', 'cool', 'rose', 'fade'], retro: ['vintage', 'fade', 'warm'], movies: ['cinema', 'drama', 'night', 'teal'], mono: ['mono', 'noir'] };
+const FX_GROUPS = { basic: ['vignette', 'blur', 'tint', 'letterbox'], retro: ['old', 'grain', 'rgb', 'glitch', 'pixelate'], motion: ['shake', 'zoomPulse', 'mirror', 'split4'], light: ['flash', 'strobe', 'lightLeak', 'bokeh', 'sparkle'], weather: ['snow', 'rain'] };
+const TR_GROUPS = { basic: ['fade', 'dipBlack', 'dipWhite', 'flash', 'blur', 'lightLeak'], slide: ['slideL', 'slideR', 'slideU', 'slideD', 'whipL', 'whipR'], wipe: ['wipeL', 'wipeR', 'wipeU', 'wipeD'], camera: ['zoomIn', 'zoomOut', 'zoomBlur', 'spin', 'rotate'], shape: ['circle', 'glitch', 'pixelate'] };
+const LOOK_GROUPS = { featured: ['vivid', 'punch', 'cinema', 'gold', 'teal', 'dream'], life: ['warm', 'summer', 'cool', 'rose', 'pastel', 'fade'], retro: ['vintage', 'film', 'fade', 'warm'], movies: ['cinema', 'film', 'moody', 'drama', 'night', 'teal'], mono: ['mono', 'noir', 'bwhigh'] };
 const STICKERS = {
   faces: '😀 😃 😄 😁 😆 😂 🤣 😊 😍 🥰 😘 😎 🤩 🥳 😏 😮 😱 😭 😡 🤔 🤫 🙄 😴 🤯 🥺 😇 🤗 😬',
   hands: '👍 👎 👏 🙏 💪 ✌️ 🤞 👌 🤙 👉 👈 👆 👇 ✋ 👋 🤝 🫶 ☝️',
@@ -40,6 +42,18 @@ const TEXT_STYLES = [
   ['Red tag', { size: 0.055, color: '#ffffff', bg: '#e3192b', bgOp: 1, shadow: 0 }],
   ['Yellow pop', { size: 0.085, color: '#ffe600', strokeW: 9, stroke: '#000000', shadow: 0, anIn: 'pop' }],
   ['Typewriter', { size: 0.05, bold: false, anIn: 'typewriter', anInDur: 1.5, font: 'Courier New' }],
+];
+const MOTION_TITLES = [
+  ['Big pop', { text: 'العنوان', size: 0.12, color: '#ffe600', strokeW: 9, stroke: '#000000', shadow: 0, anIn: 'pop', anInDur: 0.45, anOut: 'zoomBlur', anOutDur: 0.35 }],
+  ['Word by word', { text: 'كلمة بعد كلمة تطلع', size: 0.07, anIn: 'wordPop', anInDur: 1.6, shadow: 0.5, anOut: 'fade' }],
+  ['Karaoke', { text: 'كل كلمة تضوي وقت تنقال', size: 0.06, hl: true, hlColor: '#ffe600', strokeW: 6, stroke: '#000000', shadow: 0, dur: 3 }],
+  ['Lower third', { text: 'إبراهيم الخزرجي', size: 0.045, color: '#ffffff', bg: '#e3192b', bgOp: 1, shadow: 0, x: -0.18, y: 0.34, anIn: 'slideR', anInDur: 0.5, anOut: 'slideL', anOutDur: 0.4 }],
+  ['Bounce', { text: 'يلا!', size: 0.12, color: '#ffffff', strokeW: 8, stroke: '#e3192b', shadow: 0, anIn: 'bounce', anInDur: 0.9, anOut: 'zoomOut' }],
+  ['Glitch title', { text: 'GLITCH', size: 0.1, color: '#39e0ff', glow: 0.4, shadow: 0, anIn: 'glitch', anInDur: 0.6, anOut: 'glitch', anOutDur: 0.4 }],
+  ['Neon flicker', { text: 'نيون', size: 0.1, color: '#ff3df5', glow: 0.7, shadow: 0, anIn: 'flicker', anInDur: 1.1, anOut: 'fade' }],
+  ['Cinematic', { text: 'قصة', size: 0.08, color: '#f3e6c8', bold: false, font: 'Georgia', shadow: 0.6, anIn: 'zoomBlur', anInDur: 1.2, anOut: 'fade', anOutDur: 0.8, dur: 4 }],
+  ['Follow', { text: '👍 تابعنا', size: 0.065, color: '#000000', bg: '#ffffff', bgOp: 1, shadow: 0, y: 0.3, anIn: 'bounce', anInDur: 0.8, anOut: 'slideD', anOutDur: 0.4 }],
+  ['Typewriter', { text: 'آلة كاتبة تكتب الكلام', size: 0.05, bold: false, anIn: 'typewriter', anInDur: 1.6, font: 'Courier New', bg: '#000000', bgOp: 0.6, shadow: 0 }],
 ];
 const PRESET_STYLES = [  // the "Aa" tiles in the inspector
   { color: '#ffffff', strokeW: 0, bgOp: 0, glow: 0 }, { color: '#ffffff', strokeW: 6, stroke: '#000000', bgOp: 0, glow: 0 }, { color: '#000000', strokeW: 6, stroke: '#ffffff', bgOp: 0, glow: 0 },
@@ -131,6 +145,12 @@ function drawLib() {
   } else if (tab === 'text' && sub === 'tpl') {
     body.append(el('div', { class: 'grid' }, TEXT_STYLES.map(([name, st]) => card({ name: t(name), cls: 'th-text', onclick: () => addText({ ...st, text: t(name) }), add: () => addText({ ...st, text: t(name) }),
       extra: el('span', { style: { color: st.color || '#fff', fontFamily: st.font || 'Tahoma', background: st.bgOp ? st.bg : '', padding: '0 6px', borderRadius: '3px', textShadow: st.glow ? `0 0 10px ${st.color}` : (st.strokeW ? `-1px -1px 0 ${st.stroke},1px 1px 0 ${st.stroke},-1px 1px 0 ${st.stroke},1px -1px 0 ${st.stroke}` : '') } }, t(name)) }))));
+  } else if (tab === 'text' && sub === 'motion') {
+    body.append(el('div', { class: 'grid' }, MOTION_TITLES.map(([name, st]) => card({ name: t(name), cls: 'th-text', onclick: () => { const c2 = addText({ ...st }); seek(c2.start); }, add: () => { const c2 = addText({ ...st }); seek(c2.start); },
+      extra: el('span', { style: { color: st.color || '#fff', background: st.bgOp ? st.bg : '', padding: '0 6px', borderRadius: '3px', textShadow: st.glow ? `0 0 10px ${st.color}` : (st.strokeW ? `-1px -1px 0 ${st.stroke},1px 1px 0 ${st.stroke},-1px 1px 0 ${st.stroke},1px -1px 0 ${st.stroke}` : '') } }, t(name)) }))),
+      el('div', { class: 'hint u' }, t('Titles that move by themselves. Change the words on the right after adding one.')));
+  } else if (tab === 'ai') {
+    body.append(...aiView(sub).filter(Boolean));
   } else if (tab === 'text' && sub === 'fonts') {
     body.append(el('button', { class: 'btn block', onclick: pickFont }, ic('plus', 14), t('Add a font file')),
       el('div', { class: 'hint' }, t('TTF, OTF or WOFF. The font is used in this session; add it again after reopening the app.')),
@@ -161,10 +181,71 @@ function drawLib() {
   lib.replaceChildren(tabs, el('div', { class: 'lib-wrap' }, subnav, body));
 }
 
+// ---------- AI editing ----------
+const ai = { busy: null, msg: '', k: 0, style: 'energetic', length: 0, music: '', keep: false, title: '', pick: null, scope: 'all', silence: 0.45, strength: 0.3, trStyle: 'auto' };
+function runner(label, job) {
+  const status = el('div', { class: 'hint u', id: 'aistatus' }, ai.msg), bar = el('div', { class: 'bar on', id: 'aibar', style: { display: ai.busy ? 'block' : 'none' } }, el('i', { style: { width: ai.k * 100 + '%' } }));
+  const say = (m) => { ai.msg = m; const n = document.getElementById('aistatus'); if (n) n.textContent = m; };
+  const prog = (k, show = true) => { ai.k = k; const n = document.getElementById('aibar'); if (n) { n.style.display = show ? 'block' : 'none'; n.firstChild.style.width = (k * 100).toFixed(1) + '%'; } };
+  const go = el('button', { class: 'btn cyan block', id: 'aigo', onclick: async () => {
+    if (ai.busy) { ai.busy.cancel = true; return; }
+    const signal = ai.busy = { cancel: false }; const b = () => document.getElementById('aigo'); if (b()) b().textContent = t('Cancel'); prog(0);
+    try { say(t(await job({ signal, onStatus: (m) => say(t(m)), onProgress: (k) => prog(k) }))); emit('toast', ai.msg); }
+    catch (e) { say(e.message === 'cancelled' ? t('Stopped') : t(e.message)); }
+    ai.busy = null; if (b()) b().textContent = t(label); prog(0, false);
+  } }, ic('wand', 14), t(ai.busy ? 'Cancel' : label));
+  return [go, bar, status];
+}
+const lab2 = (k, ctl) => el('div', { class: 'f' }, el('span', {}, t(k)), ctl);
+const pills = (list, cur, set) => el('div', { class: 'pills' }, list.map(([v, n]) => el('button', { class: 'pill' + (cur === v ? ' on' : ''), onclick: (e) => { set(v); for (const b of e.currentTarget.parentNode.children) b.classList.toggle('on', b === e.currentTarget); } }, t(n))));
+const scopePick = () => lab2('Work on', pills([['all', 'All clips on the main track'], ['selected', 'The selected clip']], ai.scope, (v) => { ai.scope = v; }));
+function aiView(sub) {
+  const head = (title, text) => [el('div', { class: 'lib-title' }, t(title)), el('div', { class: 'hint u' }, t(text))];
+  if (sub === 'captions') { setTimeout(() => { libState.tab = 'captions'; libState.sub.captions = 'auto'; drawLib(); }, 0); return []; }
+  if (sub === 'montage') {
+    const vis = [...S.media.values()].filter((m) => m.kind !== 'audio' && !m.missing), aud = [...S.media.values()].filter((m) => m.kind === 'audio' && !m.missing);
+    ai.pick ||= new Set(); for (const m of vis) if (!ai.seen?.has(m.id)) ai.pick.add(m.id); ai.seen = new Set(vis.map((m) => m.id));
+    if (ai.music && !S.media.has(ai.music)) ai.music = ''; if (!ai.music && aud[0]) ai.music = aud[0].id;
+    return [...head('Auto montage', 'Pick clips and photos and a song: it finds the best moments, cuts them on the beat, adds transitions, a look and motion, and puts it all on the timeline.'),
+      vis.length ? el('div', { class: 'grid' }, vis.map((m) => { const on = ai.pick.has(m.id); const n = card({ name: m.name, th: m.thumb, on, onclick: () => { on ? ai.pick.delete(m.id) : ai.pick.add(m.id); drawLib(); },
+        extra: on ? el('span', { class: 'add', style: { opacity: 1 } }, ic('check', 13, 3)) : null }); return n; }))
+        : el('button', { class: 'btn block', onclick: () => pickFiles('video/*,image/*') }, ic('plus', 14), t('Import clips and photos first')),
+      lab2('Music', el('select', { onchange: (e) => { ai.music = e.target.value; } }, el('option', { value: '' }, t('No music (fixed rhythm)')), aud.map((m) => el('option', { value: m.id, selected: ai.music === m.id }, m.name)))),
+      aud.length ? null : el('button', { class: 'btn block', onclick: () => pickFiles('audio/*') }, ic('music', 14), t('Add a song')),
+      lab2('Style', pills([['energetic', 'Energetic'], ['smooth', 'Smooth'], ['cinematic', 'Cinematic'], ['vlog', 'Vlog']], ai.style, (v) => { ai.style = v; })),
+      lab2('Length', pills([[0, 'Auto'], [15, '15s'], [30, '30s'], [60, '60s']], ai.length, (v) => { ai.length = v; })),
+      lab2('Title (optional)', el('input', { type: 'text', value: ai.title, dir: 'auto', oninput: (e) => { ai.title = e.target.value; } })),
+      el('label', { class: 'frow', style: { gap: '8px', cursor: 'pointer' } }, el('input', { type: 'checkbox', checked: ai.keep, onchange: (e) => { ai.keep = e.target.checked; } }), el('span', {}, t('Keep the clips\' own sound (quietly under the music)'))),
+      el('div', { class: 'hint u' }, t('This replaces what is on the timeline now. Undo (Ctrl+Z) brings it back.')),
+      ...runner('Make the montage', async (o) => {
+        const r = await autoMontage({ ids: vis.filter((m) => ai.pick.has(m.id)).map((m) => m.id), musicId: ai.music || null, length: ai.length, style: ai.style, keepSound: ai.keep, title: ai.title, ...o });
+        seek(0); setTimeout(() => emit('zoomfit'), 50);
+        return `${t('Done')} · ${r.clips} ${t('cuts')} · ${Math.round(r.seconds)}s${r.bpm ? ' · ' + r.bpm + ' BPM' : ''}`;
+      })];
+  }
+  if (sub === 'silence') return [...head('Remove pauses', 'Listens to talking clips and cuts out the quiet gaps between the words, then closes the gaps.'), scopePick(),
+    lab2('Shortest pause to cut', pills([[0.3, '0.3s'], [0.45, '0.45s'], [0.7, '0.7s'], [1, '1s']], ai.silence, (v) => { ai.silence = v; })),
+    lab2('What counts as quiet', pills([[0.2, 'Only silence'], [0.3, 'Normal'], [0.42, 'Also soft sounds']], ai.strength, (v) => { ai.strength = v; })),
+    ...runner('Remove pauses', async (o) => { const r = await removeSilences({ scope: ai.scope, minSilence: ai.silence, strength: ai.strength, ...o }); return `${t('Done')} · ${t('removed')} ${r.removed.toFixed(1)}s · ${r.pieces} ${t('pieces')}`; })];
+  if (sub === 'scenes') return [...head('Split by scenes', 'Watches the video and splits it wherever the shot changes, so each scene becomes its own clip.'), scopePick(),
+    ...runner('Split by scenes', async (o) => `${t('Done')} · ${await splitScenes({ scope: ai.scope, ...o })} ${t('new cuts')}`)];
+  if (sub === 'trans') return [...head('Smart transitions', 'Looks at the end of each clip and the start of the next, and picks a fitting transition for every cut on the main track.'),
+    lab2('Style', pills([['auto', 'Auto'], ['energetic', 'Energetic'], ['smooth', 'Smooth'], ['cinematic', 'Cinematic'], ['vlog', 'Vlog']], ai.trStyle, (v) => { ai.trStyle = v; })),
+    ...runner('Add transitions', async (o) => {
+      const tr = S.project.tracks.filter((x) => x.kind === 'video').pop();
+      for (const c of tr?.clips || []) { const m = S.media.get(c.mid); if (m?.kind === 'video') await look(m, 0.5, () => {}, o.signal); }
+      return `${t('Done')} · ${await smartTransitions({ style: ai.trStyle, ...o })} ${t('transitions')}`;
+    })];
+  if (sub === 'enhance') return [...head('Auto enhance', 'Looks at the colours and fixes brightness, contrast and saturation. You can still change them in Adjust.'), scopePick(),
+    ...runner('Enhance', async (o) => `${t('Done')} · ${await autoEnhance({ scope: ai.scope, ...o })} ${t('clips')}`)];
+  return [];
+}
+
 // ---------- auto captions ----------
 const CAPTION_STYLES = [['Box', { bgOp: 0.55, bg: '#000000', color: '#ffffff', strokeW: 0 }], ['Outline', { bgOp: 0, strokeW: 7, stroke: '#000000', color: '#ffffff' }],
   ['Yellow', { bgOp: 0, strokeW: 7, stroke: '#000000', color: '#ffe600' }], ['Plain', { bgOp: 0, strokeW: 0, shadow: 0.6, color: '#ffffff' }]];
-const cap = { lang: 'ar', model: '', style: 0, replace: true, busy: null };
+const cap = { lang: 'ar', model: '', style: 0, replace: true, busy: null, hl: 1 };
+const HIGHLIGHTS = [['None', null], ['Yellow word', { color: '#ffe600' }], ['Green word', { color: '#39ff6a' }], ['Box', { color: '#ffe600', box: true }]];
 function autoCaptionsView() {
   const kind = engine(), models = MODELS[kind];
   if (models.length && !models.some(([v]) => v === cap.model)) cap.model = models[0][0];
@@ -178,7 +259,7 @@ function autoCaptionsView() {
     if (cap.busy) { cap.busy.cancel = true; return; }
     const signal = cap.busy = { cancel: false }; btn(t('Cancel')); bar2(0);
     try {
-      const n = await autoCaptions({ lang: cap.lang, model: cap.model, replace: cap.replace, style: CAPTION_STYLES[cap.style][1], signal,
+      const n = await autoCaptions({ lang: cap.lang, model: cap.model, replace: cap.replace, style: CAPTION_STYLES[cap.style][1], highlight: HIGHLIGHTS[cap.hl][1], signal,
         onStatus: (m) => say(t(m)), onProgress: (k) => bar2(k) });
       say(t('Captions added') + ': ' + n); emit('toast', t('Captions added') + ': ' + n);
     } catch (e) { say(e.message === 'cancelled' ? t('Stopped') : t(e.message)); }
@@ -192,6 +273,8 @@ function autoCaptionsView() {
     models.length ? lab('Speech model', el('select', { onchange: (e) => { cap.model = e.target.value; } }, models.map(([v, n]) => el('option', { value: v, selected: v === cap.model }, t(n))))) : null,
     lab('Style', el('div', { class: 'pills' }, CAPTION_STYLES.map(([n, st], i) => el('button', { class: 'pill' + (cap.style === i ? ' on' : ''), onclick: (e) => { cap.style = i; for (const b of e.currentTarget.parentNode.children) b.classList.toggle('on', b === e.currentTarget); },
       style: { color: st.color, background: st.bgOp ? '#000' : '#3a3a40', textShadow: st.strokeW ? '-1px -1px 0 #000,1px 1px 0 #000,-1px 1px 0 #000,1px -1px 0 #000' : '' } }, t(n))))),
+    lab('Highlight the spoken word', el('div', { class: 'pills' }, HIGHLIGHTS.map(([n, h], i) => el('button', { class: 'pill' + (cap.hl === i ? ' on' : ''), onclick: (e) => { cap.hl = i; for (const b of e.currentTarget.parentNode.children) b.classList.toggle('on', b === e.currentTarget); },
+      style: h ? (h.box ? { background: h.color, color: '#000' } : { color: h.color, background: '#3a3a40' }) : {} }, t(n))))),
     el('label', { class: 'frow', style: { gap: '8px', cursor: 'pointer' } }, el('input', { type: 'checkbox', checked: cap.replace, onchange: (e) => { cap.replace = e.target.checked; } }), el('span', {}, t('Delete current auto captions'))),
     go, bar, status];
 }
@@ -427,6 +510,9 @@ function panelFor(c, tab, seg) {
     section('bg', 'Background', [inline('Color', colorOf(c, 'bg')), slider(c, 'Opacity', 'bgOp', 0, 1, 0.01, { mul: 100, unit: '%', def: 0 })], { check: { get: () => c.bgOp > 0, set: (v) => { c.bgOp = v ? 0.7 : 0; } } }),
     section('shadow', 'Shadow', [slider(c, 'Opacity', 'shadow', 0, 1, 0.01, { mul: 100, unit: '%', def: 0.35 })], { check: { get: () => c.shadow > 0, set: (v) => { c.shadow = v ? 0.35 : 0; } } }),
     section('glow', 'Glow', [slider(c, 'Strength', 'glow', 0, 1, 0.01, { mul: 100, unit: '%', def: 0 })], { check: { get: () => c.glow > 0, set: (v) => { c.glow = v ? 0.45 : 0; } } }),
+    section('hl', 'Highlight the spoken word', [inline('Color', colorOf(c, 'hlColor')), el('div', { class: 'pills' }, pill(t('Colour only'), !c.hlBox, () => { c.hlBox = false; commit(); refresh(); drawInsp(); }), pill(t('Box'), !!c.hlBox, () => { c.hlBox = true; commit(); refresh(); drawInsp(); })),
+      el('div', { class: 'hint u' }, t('Lights up each word as it is said. Auto captions know when each word is said; other text spreads the words over the clip.'))],
+    { check: { get: () => !!c.hl, set: (v) => { c.hl = v; c.hlColor ||= '#ffe600'; } } }),
     section('spacing', 'Spacing', [slider(c, 'Line spacing', 'lineH', 0.8, 2.5, 0.05, { dp: 2, def: 1.25 })])];
   return [];
 }

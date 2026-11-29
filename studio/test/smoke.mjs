@@ -31,7 +31,7 @@ await page.click('.tab:nth-child(3)', { force: true }).catch(() => {});
 await page.evaluate(() => { window.IBRA.seek(0.5); });
 // text, effect and split through the real buttons / shortcuts
 await page.evaluate(() => document.querySelector('.editor').dataset.sheet = 'lib');
-await page.evaluate(() => document.querySelector('.lib .tab:nth-child(3)').click()); await page.click('.lib .card .card-th');   // Add text
+await page.evaluate(() => document.querySelector('.lib .tab:nth-child(4)').click()); await page.click('.lib .card .card-th');   // Add text
 await page.evaluate(() => { document.querySelector('.editor').dataset.sheet = ''; window.IBRA.S.sel = null; window.IBRA.seek(2); });
 await page.keyboard.press('s');                            // split everything at 2s
 await page.keyboard.press('Control+z'); await page.keyboard.press('Control+y');

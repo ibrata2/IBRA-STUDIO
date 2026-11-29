@@ -53,15 +53,15 @@ export function toLines(pieces, maxChars = 38, maxWords = 7) {
   const lines = []; let cur = null;
   for (const w of words) {
     const gap = cur ? w.start - cur.end : 0, long = cur && (cur.text.length + 1 + w.text.length > maxChars || cur.n >= maxWords);
-    if (!cur || gap > 0.7 || long || /[.!?؟。]$/.test(cur.text)) { cur && lines.push(cur); cur = { text: w.text, start: w.start, end: w.end, n: 1 }; }
-    else { cur.text += ' ' + w.text; cur.end = w.end; cur.n++; }
+    if (!cur || gap > 0.7 || long || /[.!?؟。]$/.test(cur.text)) { cur && lines.push(cur); cur = { text: w.text, start: w.start, end: w.end, n: 1, words: [w] }; }
+    else { cur.text += ' ' + w.text; cur.end = w.end; cur.n++; cur.words.push(w); }
   }
   cur && lines.push(cur);
-  return lines.map((l, i) => ({ start: l.start, end: Math.max(l.end, l.start + 0.4, i + 1 < lines.length ? Math.min(lines[i + 1].start, l.end + 0.3) : l.end), text: l.text }));
+  return lines.map((l, i) => ({ words: l.words, start: l.start, end: Math.max(l.end, l.start + 0.4, i + 1 < lines.length ? Math.min(lines[i + 1].start, l.end + 0.3) : l.end), text: l.text }));
 }
 
 /** Runs speech to text and puts the captions on a text track. Resolves to the number of captions added. */
-export async function autoCaptions({ lang = 'auto', model, replace = true, style = {}, onStatus = () => {}, onProgress = () => {}, signal = {} }) {
+export async function autoCaptions({ lang = 'auto', model, replace = true, style = {}, highlight = null, onStatus = () => {}, onProgress = () => {}, signal = {} }) {
   onStatus('Preparing sound…'); onProgress(0.02);
   const pcm = await speechAudio();
   if (signal.cancel) throw new Error('cancelled');
@@ -74,7 +74,8 @@ export async function autoCaptions({ lang = 'auto', model, replace = true, style
   if (!lines.length) throw new Error('No speech was found');
   const p = S.project;
   if (replace) for (const tr of p.tracks) tr.clips = tr.clips.filter((c) => !c.auto);
-  for (const l of lines) placeClip({ ...structuredClone(CLIP_DEFAULTS), ...TEXT_DEFAULTS, size: 0.045, y: 0.36, bgOp: 0.55, shadow: 0, bold: true, ...style, id: uid(), type: 'text', auto: true, start: l.start, dur: Math.max(0.2, l.end - l.start), text: l.text });
+  for (const l of lines) placeClip({ ...structuredClone(CLIP_DEFAULTS), ...TEXT_DEFAULTS, size: 0.045, y: 0.36, bgOp: 0.55, shadow: 0, bold: true, ...style, id: uid(), type: 'text', auto: true, start: l.start, dur: Math.max(0.2, l.end - l.start), text: l.text,
+    words: l.words.map((w) => ({ s: Math.max(0, w.start - l.start), e: Math.max(0.05, w.end - l.start) })), ...(highlight ? { hl: true, hlColor: highlight.color, hlBox: !!highlight.box } : {}) });
   commit(); onProgress(1);
   return lines.length;
 }

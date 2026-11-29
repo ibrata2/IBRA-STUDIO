@@ -9,15 +9,22 @@ export const PRESETS = {
   gold: 'sepia(.4) saturate(1.7) contrast(1.06) hue-rotate(-12deg)', night: 'brightness(.8) contrast(1.25) hue-rotate(190deg) saturate(.7)',
   dream: 'brightness(1.1) saturate(1.3) blur(.6px)', teal: 'hue-rotate(-18deg) saturate(1.35) contrast(1.08)',
   rose: 'sepia(.25) hue-rotate(-28deg) saturate(1.5)', cinema: 'contrast(1.22) saturate(.88) brightness(.96) sepia(.12)',
+  film: 'contrast(1.12) saturate(.82) sepia(.18) brightness(1.02)', summer: 'saturate(1.35) brightness(1.08) hue-rotate(-6deg) contrast(1.04)',
+  moody: 'contrast(1.25) saturate(.7) brightness(.88) hue-rotate(8deg)', pastel: 'contrast(.86) saturate(.75) brightness(1.14)',
+  punch: 'contrast(1.35) saturate(1.5)', bwhigh: 'grayscale(1) contrast(1.9) brightness(1.05)',
 };
-export const TRANSITIONS = ['none', 'fade', 'slideL', 'slideR', 'slideU', 'slideD', 'zoomIn', 'zoomOut', 'wipeL', 'wipeR', 'wipeU', 'wipeD', 'circle', 'spin', 'blur', 'flash'];
-export const ANIMS_IN = ['none', 'fade', 'slideL', 'slideR', 'slideU', 'slideD', 'zoomIn', 'zoomOut', 'pop', 'spin', 'blur', 'typewriter'];
-export const ANIMS_OUT = ['none', 'fade', 'slideL', 'slideR', 'slideU', 'slideD', 'zoomIn', 'zoomOut', 'spin', 'blur'];
-export const FX = ['vignette', 'letterbox', 'flash', 'grain', 'glitch', 'shake', 'zoomPulse', 'blur', 'tint', 'rgb', 'strobe', 'old'];
+export const TRANSITIONS = ['none', 'fade', 'slideL', 'slideR', 'slideU', 'slideD', 'zoomIn', 'zoomOut', 'wipeL', 'wipeR', 'wipeU', 'wipeD', 'circle', 'spin', 'blur', 'flash',
+  'whipL', 'whipR', 'zoomBlur', 'glitch', 'dipBlack', 'dipWhite', 'pixelate', 'rotate', 'lightLeak'];
+export const ANIMS_IN = ['none', 'fade', 'slideL', 'slideR', 'slideU', 'slideD', 'zoomIn', 'zoomOut', 'pop', 'bounce', 'spin', 'blur', 'zoomBlur', 'glitch', 'flicker', 'typewriter', 'wordPop'];
+export const ANIMS_OUT = ['none', 'fade', 'slideL', 'slideR', 'slideU', 'slideD', 'zoomIn', 'zoomOut', 'spin', 'blur', 'zoomBlur', 'glitch'];
+export const FX = ['vignette', 'letterbox', 'flash', 'grain', 'glitch', 'shake', 'zoomPulse', 'blur', 'tint', 'rgb', 'strobe', 'old',
+  'lightLeak', 'bokeh', 'snow', 'rain', 'sparkle', 'mirror', 'split4', 'pixelate'];
 export const KF_PROPS = ['x', 'y', 'scale', 'rot', 'op'];
 
 const ease = (k) => (k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2);
 const outBack = (k) => 1 + 2.70158 * Math.pow(k - 1, 3) + 1.70158 * Math.pow(k - 1, 2);
+const outBounce = (k) => { const n = 7.5625, d = 2.75; if (k < 1 / d) return n * k * k; if (k < 2 / d) return n * (k -= 1.5 / d) * k + 0.75; if (k < 2.5 / d) return n * (k -= 2.25 / d) * k + 0.9375; return n * (k -= 2.625 / d) * k + 0.984375; };
+const hash = (n) => { const x = Math.sin(n * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
 export const canFilter = (() => { try { return 'filter' in document.createElement('canvas').getContext('2d'); } catch { return false; } })();
 
 /** Clip properties at a moment (seconds from the clip's start), with keyframes applied. */
@@ -55,6 +62,17 @@ function animate(P, type, k, extra) {
     case 'flash': extra.flash = r; P.op *= Math.min(1, k * 2.5); break;
     case 'wipeL': case 'wipeR': case 'wipeU': case 'wipeD': case 'circle': extra.wipe = type; extra.wipeK = e; break;
     case 'typewriter': extra.type = clamp(k, 0, 1); break;
+    case 'wordPop': extra.words = clamp(k, 0, 1); break;
+    case 'bounce': P.y -= (1 - outBounce(clamp(k, 0, 1))) * 0.35; P.op *= Math.min(1, k * 4); break;
+    case 'flicker': P.op *= k > 0.85 ? 1 : (hash(Math.floor(k * 22)) > 0.45 ? 1 : 0.08); break;
+    case 'whipL': P.x += r * 1.1; extra.blur = r * 40; break;
+    case 'whipR': P.x -= r * 1.1; extra.blur = r * 40; break;
+    case 'zoomBlur': P.scale *= 1 + r * 0.7; extra.blur = r * 30; P.op *= Math.min(1, k * 2.2); break;
+    case 'glitch': extra.glitch = r; P.x += (hash(Math.floor(k * 30)) - 0.5) * 0.12 * r; P.op *= Math.min(1, k * 3); break;
+    case 'dipBlack': case 'dipWhite': extra.cover = { color: type === 'dipBlack' ? '#000' : '#fff', a: 1 - Math.abs(2 * k - 1) }; if (k < 0.5) P.op = 0; break;
+    case 'pixelate': extra.pix = r; P.op *= Math.min(1, k * 3); break;
+    case 'rotate': P.rot += r * 90; P.scale *= 0.6 + 0.4 * e; P.op *= e; break;
+    case 'lightLeak': extra.leak = Math.sin(clamp(k, 0, 1) * Math.PI); P.op *= Math.min(1, k * 2); break;
   }
 }
 
@@ -161,7 +179,7 @@ function drawLayer(g, L, W, H, frameOf, t) {
     else g.arc(0, 0, Math.hypot(w, h) / 2 * k, 0, 7);
     g.clip();
   }
-  if (c.type === 'text' || c.type === 'sticker') drawText(g, c, B, X);
+  if (c.type === 'text' || c.type === 'sticker') drawText(g, c, B, X, L.local);
   else {
     if (c.mask === 'circle') { g.beginPath(); g.ellipse(0, 0, w / 2, h / 2, 0, 0, 7); g.clip(); }
     else if (c.mask === 'square') { const s = Math.min(w, h); g.beginPath(); g.rect(-s / 2, -s / 2, s, s); g.clip(); }
@@ -172,12 +190,38 @@ function drawLayer(g, L, W, H, frameOf, t) {
     if (src) {
       const sw = src.videoWidth || src.naturalWidth || src.width, sh = src.videoHeight || src.naturalHeight || src.height;
       if (sw && sh) {
-        try { g.drawImage(src, sw * c.cropL, sh * c.cropT, sw * (1 - c.cropL - c.cropR), sh * (1 - c.cropT - c.cropB), -w / 2, -h / 2, w, h); } catch { /* frame not ready */ }
+        const sx = sw * c.cropL, sy = sh * c.cropT, cw = sw * (1 - c.cropL - c.cropR), ch = sh * (1 - c.cropT - c.cropB);
+        try {
+          if (X.pix > 0.02) {        // pixelate: draw tiny, then blow up without smoothing
+            const n = Math.max(4, Math.round(w / (2 + X.pix * 60))), m2 = Math.max(4, Math.round(n * h / w)), tc = tiny(n, m2);
+            tc.getContext('2d').drawImage(src, sx, sy, cw, ch, 0, 0, n, m2);
+            const sm = g.imageSmoothingEnabled; g.imageSmoothingEnabled = false; g.drawImage(tc, 0, 0, n, m2, -w / 2, -h / 2, w, h); g.imageSmoothingEnabled = sm;
+          } else g.drawImage(src, sx, sy, cw, ch, -w / 2, -h / 2, w, h);
+          if (X.glitch > 0.05) {     // glitch: coloured ghosts and torn slices
+            const a = g.globalAlpha; g.globalCompositeOperation = 'lighter'; g.globalAlpha = a * X.glitch * 0.45;
+            g.drawImage(src, sx, sy, cw, ch, -w / 2 + w * 0.03 * X.glitch, -h / 2, w, h); g.drawImage(src, sx, sy, cw, ch, -w / 2 - w * 0.03 * X.glitch, -h / 2, w, h);
+            g.globalCompositeOperation = c.blend || 'source-over'; g.globalAlpha = a;
+            for (let i = 0; i < 5; i++) { const y = hash(i + Math.floor(X.glitch * 40)) * ch, hh = ch * 0.05, dx = (hash(i * 7 + Math.floor(X.glitch * 40)) - 0.5) * w * 0.25 * X.glitch; g.drawImage(src, sx, sy + y, cw, hh, -w / 2 + dx, -h / 2 + y / ch * h, w, hh / ch * h); }
+          }
+        } catch { /* frame not ready */ }
       }
     } else { g.fillStyle = '#16181d'; g.fillRect(-w / 2, -h / 2, w, h); }
   }
   if (X.flash) { g.filter = 'none'; g.globalCompositeOperation = 'lighter'; g.globalAlpha = X.flash; g.fillStyle = '#fff'; g.fillRect(-w / 2, -h / 2, w, h); }
   g.restore();
+  if (X.cover?.a > 0.01) { g.save(); g.setTransform(1, 0, 0, 1, 0, 0); if (canFilter) g.filter = 'none'; g.globalAlpha = X.cover.a; g.fillStyle = X.cover.color; g.fillRect(0, 0, W, H); g.restore(); }
+  if (X.leak > 0.01) { g.save(); g.setTransform(1, 0, 0, 1, 0, 0); if (canFilter) g.filter = 'none'; g.globalCompositeOperation = 'screen'; g.globalAlpha = X.leak; leak(g, W, H, t); g.restore(); }
+}
+
+let tinyCv;
+function tiny(w, h) { tinyCv ||= document.createElement('canvas'); if (tinyCv.width !== w || tinyCv.height !== h) { tinyCv.width = w; tinyCv.height = h; } return tinyCv; }
+/** Warm light leak: two soft orange-red blobs drifting across the frame. */
+function leak(g, W, H, t) {
+  for (const [ph, col] of [[0, '255,140,40'], [2.1, '255,60,90']]) {
+    const x = W * (0.5 + 0.45 * Math.sin(t * 0.7 + ph)), y = H * (0.4 + 0.35 * Math.cos(t * 0.5 + ph)), r = Math.max(W, H) * 0.7;
+    const gr = g.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, `rgba(${col},.85)`); gr.addColorStop(1, `rgba(${col},0)`);
+    g.fillStyle = gr; g.fillRect(0, 0, W, H);
+  }
 }
 
 function heart(g, s) {
@@ -191,7 +235,26 @@ function star(g, r) {
   g.closePath();
 }
 
-function drawText(g, c, B, X) {
+/** Where each word of each line sits, and when it is said. */
+function wordLayout(g, c, lines, ax, align, rtl) {
+  const out = []; let n = 0;
+  for (const line of lines) {
+    const words = line.split(' '), lw = g.measureText(line).width, x0 = align === 'center' ? ax - lw / 2 : (align === 'left' ? ax : ax - lw);
+    let pre = 0;
+    out.push(words.map((w, j) => {
+      const ww = g.measureText(w).width, space = j ? g.measureText(' ').width : 0; pre += space;
+      const x = rtl ? x0 + lw - pre - ww : x0 + pre; pre += ww;
+      return { x, w: ww, i: n++ };
+    }));
+  }
+  return { rows: out, count: n };
+}
+function wordTimes(c, count, span) {
+  if (Array.isArray(c.words) && c.words.length === count) return c.words;
+  return Array.from({ length: count }, (_, i) => ({ s: span * i / count, e: span * (i + 1) / count }));
+}
+
+function drawText(g, c, B, X, local = 0) {
   const { lines, size } = B, lh = size * c.lineH;
   let text = lines;
   if (X.type != null) {       // typewriter: reveal letters over time
@@ -208,14 +271,33 @@ function drawText(g, c, B, X) {
   g.textAlign = c.align;
   const ax = c.align === 'center' ? 0 : (c.align === 'left' ? -B.w / 2 + size * 0.3 : B.w / 2 - size * 0.3);
   g.lineJoin = 'round';
+  const byWord = X.words != null || c.hl;
+  const lay = byWord ? wordLayout(g, c, lines, ax, c.align, rtl) : null;
+  const times = byWord ? wordTimes(c, lay.count, X.words != null ? c.anInDur : c.dur) : null;
   lines.forEach((_, i) => {
     const y = -((lines.length - 1) * lh) / 2 + i * lh, s = text[i];
     if (!s) return;
+    if (X.words != null) {        // word by word: reveal the words already said, keep their places fixed
+      const now = X.words * c.anInDur, shown = lay.rows[i].filter((w) => times[w.i].s <= now + 1e-3);
+      if (!shown.length) return;
+      g.save(); g.beginPath(); for (const w of shown) g.rect(w.x - size * 0.2, y - lh / 2 - size * 0.3, w.w + size * 0.4, lh + size * 0.6); g.clip();
+    }
     if (c.glow > 0) { g.save(); g.shadowColor = c.color; g.shadowBlur = size * c.glow; g.fillStyle = c.color; g.fillText(s, ax, y); g.restore(); }
     if (c.shadow > 0) { g.shadowColor = `rgba(0,0,0,${Math.min(1, c.shadow * 1.6)})`; g.shadowBlur = size * 0.16; g.shadowOffsetY = size * 0.05; }
     if (c.strokeW > 0) { g.strokeStyle = c.stroke; g.lineWidth = size * c.strokeW / 50; g.strokeText(s, ax, y); g.shadowColor = 'transparent'; }
     g.fillStyle = c.color; g.fillText(s, ax, y);
     g.shadowColor = 'transparent'; g.shadowBlur = 0; g.shadowOffsetY = 0;
+    if (X.words != null) g.restore();
+    if (c.hl) {                   // karaoke: the word being said lights up
+      const cur = lay.rows[i].find((w) => local >= times[w.i].s && local < times[w.i].e);
+      if (cur) {
+        g.save(); g.beginPath(); g.rect(cur.x - size * 0.05, y - lh / 2, cur.w + size * 0.1, lh); g.clip();
+        if (c.hlBox) { g.fillStyle = c.hlColor || '#ffe600'; g.beginPath(); g.roundRect(cur.x - size * 0.12, y - size * 0.62, cur.w + size * 0.24, size * 1.24, size * 0.18); g.fill(); g.fillStyle = '#000'; }
+        else g.fillStyle = c.hlColor || '#ffe600';
+        if (c.strokeW > 0 && !c.hlBox) { g.strokeStyle = c.stroke; g.lineWidth = size * c.strokeW / 50; g.strokeText(s, ax, y); }
+        g.fillText(s, ax, y); g.restore();
+      }
+    }
   });
 }
 
@@ -247,6 +329,14 @@ function postFx(g, fx, W, H, t) {
       case 'tint': { g.globalCompositeOperation = 'color'; g.globalAlpha = k; g.fillStyle = c.color || '#e3192b'; g.fillRect(0, 0, W, H); break; }
       case 'blur': { if (canFilter) { const s = copyOf(g.canvas); g.filter = `blur(${k * W / 45}px)`; g.drawImage(s, 0, 0); } break; }
       case 'glitch': { const s = copyOf(g.canvas), seed = Math.floor(t * 14); for (let i = 0; i < 7; i++) { const r = Math.abs(Math.sin(seed * 12.9898 + i * 78.233) * 43758.5453) % 1, r2 = Math.abs(Math.sin(seed * 4.1 + i * 9.7) * 9631.7) % 1; const y = r * H, hh = H * (0.02 + r2 * 0.08), dx = (r2 - 0.5) * W * 0.16 * k; g.drawImage(s, 0, y, W, hh, dx, y, W, hh); } break; }
+      case 'lightLeak': { g.globalCompositeOperation = 'screen'; g.globalAlpha = k; leak(g, W, H, t); break; }
+      case 'bokeh': { g.globalCompositeOperation = 'screen'; for (let i = 0; i < 18; i++) { const x = (hash(i) * W + t * 12 * (hash(i + 9) - 0.5) * W / 100 + W) % W, y = (hash(i + 3) * H - t * H * 0.02 * (0.5 + hash(i + 5)) + H * 2) % H, r = Math.min(W, H) * (0.03 + hash(i + 7) * 0.07), gr = g.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, `rgba(255,${180 + Math.round(hash(i + 2) * 70)},150,${0.55 * k})`); gr.addColorStop(1, 'rgba(255,200,150,0)'); g.fillStyle = gr; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); } break; }
+      case 'snow': { g.fillStyle = '#fff'; for (let i = 0; i < 140; i++) { const sp = 0.06 + hash(i + 1) * 0.12, x = (hash(i) * W + Math.sin(t * 1.3 + i) * W * 0.015 + W) % W, y = ((hash(i + 4) + t * sp) % 1) * H, r = Math.max(1, Math.min(W, H) * (0.002 + hash(i + 2) * 0.004)); g.globalAlpha = k * (0.5 + hash(i + 8) * 0.5); g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); } break; }
+      case 'rain': { g.strokeStyle = 'rgba(200,215,235,.55)'; g.lineWidth = Math.max(1, W / 900); g.globalAlpha = k; g.beginPath(); for (let i = 0; i < 160; i++) { const x = hash(i) * W * 1.2 - W * 0.1, y = ((hash(i + 3) + t * (1.4 + hash(i + 6))) % 1) * H, L2 = H * 0.04; g.moveTo(x, y); g.lineTo(x - L2 * 0.25, y + L2); } g.stroke(); g.globalCompositeOperation = 'multiply'; g.fillStyle = 'rgba(120,140,170,.25)'; g.fillRect(0, 0, W, H); break; }
+      case 'sparkle': { g.fillStyle = '#fff'; g.globalCompositeOperation = 'lighter'; for (let i = 0; i < 26; i++) { const x = hash(i) * W, y = hash(i + 11) * H, a = Math.max(0, Math.sin(t * (2 + hash(i + 3) * 3) + i * 1.7)), r = Math.min(W, H) * (0.006 + hash(i + 5) * 0.012) * a; if (r < 0.5) continue; g.globalAlpha = k * a; g.beginPath(); for (let j = 0; j < 8; j++) { const ang = j * Math.PI / 4, rr = j % 2 ? r * 0.25 : r * 2.2; g.lineTo(x + Math.cos(ang) * rr, y + Math.sin(ang) * rr); } g.closePath(); g.fill(); } break; }
+      case 'mirror': { const s2 = copyOf(g.canvas); g.globalAlpha = 1; g.translate(W, 0); g.scale(-1, 1); g.drawImage(s2, 0, 0, W / 2, H, 0, 0, W / 2, H); break; }
+      case 'split4': { const s2 = copyOf(g.canvas); g.globalAlpha = 1; for (let i = 0; i < 4; i++) g.drawImage(s2, (i % 2) * W / 2, Math.floor(i / 2) * H / 2, W / 2, H / 2); break; }
+      case 'pixelate': { const s2 = copyOf(g.canvas), n = Math.max(8, Math.round(W / (4 + k * 40))), m2 = Math.max(8, Math.round(n * H / W)), tc = tiny(n, m2); tc.getContext('2d').drawImage(s2, 0, 0, n, m2); g.imageSmoothingEnabled = false; g.drawImage(tc, 0, 0, n, m2, 0, 0, W, H); g.imageSmoothingEnabled = true; break; }
       case 'rgb': { const s = copyOf(g.canvas), d = W * 0.012 * k * (1 + Math.sin(t * 20) * 0.5); g.globalCompositeOperation = 'lighter'; g.globalAlpha = 0.45; g.drawImage(s, d, 0); g.drawImage(s, -d, 0); break; }
     }
     g.restore();

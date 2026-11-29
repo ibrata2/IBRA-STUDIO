@@ -64,7 +64,7 @@ export const CLIP_DEFAULTS = {
 };
 export const TEXT_DEFAULTS = {
   text: 'نص جديد', font: 'Tahoma', size: 0.07, color: '#ffffff', bold: true, italic: false, align: 'center',
-  stroke: '#000000', strokeW: 0, shadow: 0.35, bg: '#000000', bgOp: 0, lineH: 1.25, glow: 0,
+  stroke: '#000000', strokeW: 0, shadow: 0.35, bg: '#000000', bgOp: 0, lineH: 1.25, glow: 0, hl: false, hlColor: '#ffe600', hlBox: false,
 };
 
 export function allClips(p = S.project) { return p ? p.tracks.flatMap((t) => t.clips) : []; }

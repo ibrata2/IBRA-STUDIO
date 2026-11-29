@@ -205,7 +205,7 @@ function openEditor() {
   on('change', () => { hist(); upd(); refresh(); placeBox(); }); on('resize', () => setTimeout(fitStage, 0));
   on('saved', () => { savedTime.textContent = new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }); });
   on('select', placeBox); on('live', placeBox); on('dragging', () => refresh()); on('zoomed', zoomUpd);
-  on('cover', setCover); on('modify', modifyDialog);
+  on('cover', setCover); on('modify', modifyDialog); on('zoomfit', () => { zoomFit(); zoomUpd(); });
   new ResizeObserver(fitStage).observe(stage);
   stageInput(); splitter(root.querySelector('.tl-split')); hist(); upd(); fitStage(); emit('change', 'all'); setTimeout(() => { zoomFit(); zoomUpd(); }, 30);
   root.addEventListener('dragover', (e) => { if (e.dataTransfer?.types?.includes('Files')) e.preventDefault(); });
