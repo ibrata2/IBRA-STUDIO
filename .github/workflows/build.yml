@@ -286,10 +286,38 @@ jobs:
     if: always() && needs.build.result == 'success'
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v5
+        with:
+          sparse-checkout: windows/package
+
       - uses: actions/download-artifact@v4
         with:
           path: out
           merge-multiple: true
+
+      # The Windows installer also goes out inside a ZIP with a welcome note and install steps: a zipped download
+      # worries people (and some antivirus programs) less than a bare .exe. The bare .exe stays in the release too,
+      # because the app's own updater downloads it by that name.
+      - name: Pack the Windows download
+        run: |
+          v="1.0.${{ github.run_number }}"
+          test -f out/IBRA-STUDIO-Setup-x64.exe
+          mkdir -p pack
+          cp out/IBRA-STUDIO-Setup-x64.exe pack/
+          sed "s/{VERSION}/$v/g" windows/package/welcome.txt > "pack/مرحبا - اقرأني.txt"
+          sed "s/{VERSION}/$v/g" windows/package/install.txt > "pack/تعليمات التنصيب.txt"
+          sed -i 's/$/\r/' pack/*.txt
+          # Python marks the Arabic file names as UTF-8, so Windows shows them properly.
+          python3 - "$v" <<'PY'
+          import sys, zipfile
+          v = sys.argv[1]
+          names = ["مرحبا - اقرأني.txt", "تعليمات التنصيب.txt", "IBRA-STUDIO-Setup-x64.exe"]
+          with zipfile.ZipFile(f"out/IBRA-STUDIO-v{v}.zip", "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
+              for n in names:
+                  z.write(f"pack/{n}", n)
+          for i in zipfile.ZipFile(f"out/IBRA-STUDIO-v{v}.zip").infolist():
+              print(i.filename, i.file_size, "utf8" if i.flag_bits & 0x800 else "ascii")
+          PY
 
       - name: Publish a release
         uses: softprops/action-gh-release@v2
@@ -300,4 +328,5 @@ jobs:
           files: out/*
           body: |
             IBRA STUDIO — محرر فيديو مجاني بدون علامة مائية، ويه أدوات IBMC كلها بنفس التطبيق.
-            **ويندوز:** IBRA-STUDIO-Setup-x64.exe · **أندرويد:** IBRA-STUDIO-Android.apk · **آيفون (بدون توقيع):** IBRA-STUDIO-iOS-unsigned.ipa
+            **ويندوز:** IBRA-STUDIO-v1.0.${{ github.run_number }}.zip (ملف التنصيب ويه الترحيب وتعليمات التنصيب) · **أندرويد:** IBRA-STUDIO-Android.apk · **آيفون (بدون توقيع):** IBRA-STUDIO-iOS-unsigned.ipa
+            تريد تطبيق؟ اطلبه من https://ibraprogram.netlify.app/requests

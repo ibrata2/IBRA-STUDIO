@@ -1,0 +1,58 @@
+﻿============================================================
+        تعليمات تنصيب IBRA STUDIO  —  الإصدار {VERSION}
+============================================================
+
+1) فك الضغط أولاً
+   كليك يمين على الملف المضغوط ← "استخراج الكل" (Extract All)
+   ولا تشغّل ملف التنصيب من داخل الملف المضغوط مباشرة.
+
+2) شغّل ملف التنصيب
+   دبل كليك على:  IBRA-STUDIO-Setup-x64.exe
+
+3) إذا طلعت رسالة زرگة من ويندوز "Windows protected your PC"
+   هاي الرسالة تطلع لأن البرنامج جديد وما عنده توقيع رقمي مدفوع،
+   مو لأن بيه فايروس.
+   اضغط "More info" (مزيد من المعلومات) ← بعدين "Run anyway" (تشغيل على أي حال).
+
+4) كمّل خطوات التنصيب
+   اختار اللغة، واضغط "التالي" لحد ما يخلص.
+   البرنامج يتنصب لحسابك فقط وما يحتاج صلاحيات المسؤول.
+
+5) افتح البرنامج
+   من سطح المكتب أو من قائمة ابدأ:  IBRA STUDIO
+
+------------------------------------------------------------
+ ملاحظات
+------------------------------------------------------------
+ • يحتاج ويندوز 10 أو 11 (64 بت).
+ • يحتاج "Microsoft Edge WebView2 Runtime"، وهو موجود بأغلب الأجهزة.
+   إذا المحرر ما فتح، نزّله مجاناً من موقع مايكروسوفت ونصّبه.
+ • التحديثات توصلك من داخل البرنامج نفسه، فما تحتاج تنزّل كل مرة من جديد.
+ • ميزة "الكلام إلى نص" والترجمة التلقائية تنزّل نموذجها أول مرة بس.
+
+------------------------------------------------------------
+ مساعدة وطلبات
+------------------------------------------------------------
+ • موقع التطبيقات:  https://ibraprogram.netlify.app/
+ • تليكرام:          https://t.me/ibraprogram
+ • تيك توك:          ibraprogram
+
+ تريد تطبيق أو برنامج خاص بيك؟ اطلبه من هنا:
+ 👉 https://ibraprogram.netlify.app/requests
+
+
+============================================================
+ Install IBRA STUDIO {VERSION}
+============================================================
+1) Extract the ZIP first (right-click > Extract All).
+2) Run IBRA-STUDIO-Setup-x64.exe.
+3) If Windows shows "Windows protected your PC", click
+   "More info" then "Run anyway". It appears because the app is new
+   and has no paid code-signing certificate, not because of a virus.
+4) Follow the setup steps. No administrator rights needed.
+5) Open IBRA STUDIO from the desktop or the Start menu.
+
+Needs Windows 10 or 11 (64-bit) and Microsoft Edge WebView2 Runtime.
+Updates arrive inside the app.
+
+Want an app made? https://ibraprogram.netlify.app/requests
