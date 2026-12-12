@@ -7,6 +7,7 @@ import { mountPanels, pickFiles, showTab } from './panels.js';
 import { splitAt, removeSel, duplicateSel, copySel, paste, trimToPlayhead, freezeFrame, toggleKeyframe, setProp, setAspect, addMediaClip } from './ops.js';
 import { exportVideo, exportStill, exportAudio, exportSize, canExport, host, RESOLUTIONS } from './exporter.js';
 import { ic } from './icons.js';
+import { LOGO } from './logo.js';
 
 const VERSION = '1.1.0';
 const RATIOS = [['16:9', 1920, 1080, 'YouTube'], ['9:16', 1080, 1920, 'TikTok · Reels'], ['1:1', 1080, 1080, 'Instagram'], ['4:3', 1440, 1080, ''], ['3:4', 1080, 1440, ''], ['4:5', 1080, 1350, 'Post'], ['21:9', 2520, 1080, 'Cinema']];
@@ -65,7 +66,7 @@ const settingsItems = () => [
 
 function about() {
   dialog('About', el('div', { class: 'about' },
-    el('div', { class: 'brand' }, el('span', { class: 'brand-mark' }, 'IB'), 'IBRA STUDIO'), el('div', { class: 'muted' }, t('Version') + ' ' + VERSION),
+    el('div', { class: 'brand' }, el('img', { class: 'brand-mark', src: LOGO, alt: '' }), 'IBRA STUDIO'), el('div', { class: 'muted' }, t('Version') + ' ' + VERSION),
     el('p', { class: 'u' }, t('A free video editor with no watermark, no account and no internet needed. Your files stay on your device.')),
     el('p', { class: 'credit' }, 'برمجة وتطوير ابراهيم الخزرجي'),
     el('a', { class: 'link', href: 'https://ibraprogram.netlify.app/', target: '_blank', rel: 'noopener' }, 'ibraprogram.netlify.app'),
@@ -105,7 +106,7 @@ async function home() {
   drawGrid();
   app.replaceChildren(el('div', { class: 'home' },
     el('aside', { class: 'side' },
-      el('div', { class: 'brand' }, el('span', { class: 'brand-mark' }, 'IB'), 'IBRA STUDIO'),
+      el('div', { class: 'brand' }, el('img', { class: 'brand-mark', src: LOGO, alt: '' }), 'IBRA STUDIO'),
       el('div', { class: 'side-sec' }, t('Video editing')),
       el('button', { class: 'side-btn on' }, ic('home', 18), el('span', {}, t('Home'))),
       el('button', { class: 'side-btn', onclick: () => create() }, ic('plus', 18), el('span', {}, t('New project'))),
@@ -116,7 +117,7 @@ async function home() {
       el('button', { class: 'side-btn', onclick: shortcuts }, ic('grid', 18), el('span', {}, t('Keyboard shortcuts'))),
       el('button', { class: 'side-btn', onclick: about }, ic('info', 18), el('span', {}, t('About')))),
     el('main', { class: 'home-main' },
-      el('div', { class: 'mtop' }, el('div', { class: 'brand', style: { padding: 0 } }, el('span', { class: 'brand-mark' }, 'IB'), 'IBRA STUDIO'), el('span', { class: 'grow' }),
+      el('div', { class: 'mtop' }, el('div', { class: 'brand', style: { padding: 0 } }, el('img', { class: 'brand-mark', src: LOGO, alt: '' }), 'IBRA STUDIO'), el('span', { class: 'grow' }),
         el('button', { class: 'ib', onclick: (e) => menu(e.currentTarget, settingsItems()) }, ic('settings', 18)), el('button', { class: 'ib', onclick: about }, ic('info', 18))),
       el('button', { class: 'banner', onclick: () => create() }, el('span', { class: 'plus' }, ic('plus', 18, 2.5)), el('span', {}, t('Create project'))),
       el('div', { class: 'quick' }, TOOL_CARDS.map(([icon, name, sub], i) => el('button', { class: 'qcard', onclick: tools }, i === 0 ? el('span', { class: 'tag' }, 'IBMC') : null,
@@ -157,7 +158,7 @@ function openEditor() {
 
   root = el('div', { class: 'editor', 'data-sheet': '' },
     el('header', { class: 'etop' },
-      el('div', { class: 'brand' }, el('span', { class: 'brand-mark' }, 'IB'), 'IBRA STUDIO'),
+      el('div', { class: 'brand' }, el('img', { class: 'brand-mark', src: LOGO, alt: '' }), 'IBRA STUDIO'),
       el('button', { class: 'menu-btn', onclick: (e) => menu(e.currentTarget, [
         ['Home', goHome, { icon: 'home' }], ['New project', () => { goHome().then(() => app.querySelector('.banner')?.click()); }, { icon: 'plus' }], 'hr',
         ['Import media', () => pickFiles(), { icon: 'upload', key: 'Ctrl+I' }], ['Export', exportDialog, { icon: 'download', key: 'Ctrl+E' }], ['Export audio only', exportAudioOnly, { icon: 'music' }],
